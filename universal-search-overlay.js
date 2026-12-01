@@ -1,6 +1,6 @@
 import './note-timestamps.js?v=20261104-1';
 import * as searchWork from './search-scheduler.js?v=20261102-1';
-import './note-copy-text.js?v=14';
+import './note-copy-text.js?v=15-modal-notice';
 import './note-copy-feedback.js?v=1';
 import { enableSearchImageZoom, enableSearchTableZoom } from './note-media-viewer.js?v=20261201-table-restore';
 export { enableSearchImageZoom, enableSearchTableZoom, openNoteTableZoom, openNoteImageZoom } from './note-media-viewer.js?v=20261201-table-restore';
