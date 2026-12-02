@@ -4467,6 +4467,21 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 
       <footer>© 2025 Xlyn Notes Board</footer>
  <script>
+(() => {
+  const vitalsTable=document.querySelector('#vital-signs-table table');
+  function selectVitalsRow(row){
+    if(!row||row.parentElement.tagName!=='TBODY')return;
+    const selected=row.classList.contains('vitals-row-selected');
+    vitalsTable.querySelectorAll('.vitals-row-selected').forEach(other=>{other.classList.remove('vitals-row-selected');other.removeAttribute('aria-current');});
+    if(!selected){row.classList.add('vitals-row-selected');row.setAttribute('aria-current','true');}
+  }
+  vitalsTable?.querySelectorAll('tbody tr').forEach(row=>{row.tabIndex=0;row.title='Click to highlight row; click again to clear';});
+  vitalsTable?.addEventListener('click',event=>selectVitalsRow(event.target.closest('tr')));
+  vitalsTable?.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('tbody tr')){event.preventDefault();selectVitalsRow(event.target);}});
+
+})();
+</script>
+<script>
   // ===== UNIVERSAL SITE SEARCH =====
   (() => {
     const button = document.getElementById('universalSearchButton');
@@ -5333,17 +5348,6 @@ function closeTable() {
   }, 200);
 }
 
-
-  const vitalsTable=document.querySelector('#vital-signs-table table');
-  function selectVitalsRow(row){
-    if(!row||row.parentElement.tagName!=='TBODY')return;
-    const selected=row.classList.contains('vitals-row-selected');
-    vitalsTable.querySelectorAll('.vitals-row-selected').forEach(other=>{other.classList.remove('vitals-row-selected');other.removeAttribute('aria-current');});
-    if(!selected){row.classList.add('vitals-row-selected');row.setAttribute('aria-current','true');}
-  }
-  vitalsTable?.querySelectorAll('tbody tr').forEach(row=>{row.tabIndex=0;row.title='Click to highlight row; click again to clear';});
-  vitalsTable?.addEventListener('click',event=>selectVitalsRow(event.target.closest('tr')));
-  vitalsTable?.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('tbody tr')){event.preventDefault();selectVitalsRow(event.target);}});
 
   // close button
   document.getElementById('close-btn')?.addEventListener('click', (e) => {
