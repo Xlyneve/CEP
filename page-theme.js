@@ -758,7 +758,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
     control.id = "xlyneveThemeControl";
     // Isolate only the dropdown; the trigger stays in the page’s themed DOM.
     const pickerRoot=control.attachShadow({mode:'open'});
-    for(const [name,value] of Object.entries({position:'fixed',top:'max(14px, env(safe-area-inset-top)),left:'max(14px, env(safe-area-inset-left))',right:'auto',bottom:'auto',width:'max-content','max-width':'calc(100vw - 28px)','z-index':'11990'}))control.style.setProperty(name,value,'important');
+    for(const [name,value] of Object.entries({position:'fixed',top:'max(14px, env(safe-area-inset-top))',left:'max(14px, env(safe-area-inset-left))',right:'auto',bottom:'auto',width:'max-content','max-width':'calc(100vw - 28px)','z-index':'11990'}))control.style.setProperty(name,value,'important');
     const mobileThemeControl = matchMedia('(max-width: 768px)');
     const placeThemeControl = () => control.style.setProperty('position', mobileThemeControl.matches ? 'absolute' : 'fixed', 'important');
     placeThemeControl();
