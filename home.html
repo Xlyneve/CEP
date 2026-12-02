@@ -7,6 +7,12 @@
 <style>
 html[data-cep-search-only="true"] body > :not(#universalSearchPanel):not(script):not(style):not(link):not(.cep-clinical-pin-preview-overlay):not(.cep-search-image-viewer):not(.cep-search-table-zoom):not(.xgpt-image-zoom):not(.cep-search-image-overlay):not(.cep-search-table-overlay):not(#cepNoteLinkPanel):not(#cep-home-pin-status):not(#cep-copy-hover-tip):not([role="dialog"]){visibility:hidden!important;pointer-events:none!important;}
 html[data-cep-search-only="true"] body #universalSearchPanel{visibility:visible!important;position:fixed!important;inset:0!important;z-index:2147483000!important;}
+
+/* Theme-coloured vitals reading row. */
+html:root:root:root:root:root:root:root:root:root:root:root:root body #vital-signs-table tbody tr.vitals-row-selected > td {background:var(--clinical-accent,var(--page-header-solid,#d3e0df))!important;color:var(--clinical-accent-ink,var(--page-header-ink,#302b34))!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;}
+#vital-signs-table tbody tr{cursor:pointer;}
+#vital-signs-table tbody tr:focus-visible{outline:2px solid var(--theme-ink,#302b34);outline-offset:-2px;}
+
 </style>
   <link rel="apple-touch-icon" href="xlyneve-favicon.png?v=20261004-2">
 
@@ -786,8 +792,8 @@ html:root:root body .universal-search-filters[hidden] { display:none !important;
 }
 
 #vital-signs-table tbody tr:hover td {
-  background: #d3e0df;
-  color: #000 !important;
+  background:var(--clinical-accent,var(--page-header-solid,#d3e0df));
+  color:var(--clinical-accent-ink,var(--page-header-ink,#302b34))!important;
   font-weight: 600;
   border-color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
@@ -5326,6 +5332,18 @@ function closeTable() {
     document.body.classList.remove('vitals-open');
   }, 200);
 }
+
+
+  const vitalsTable=document.querySelector('#vital-signs-table table');
+  function selectVitalsRow(row){
+    if(!row||row.parentElement.tagName!=='TBODY')return;
+    const selected=row.classList.contains('vitals-row-selected');
+    vitalsTable.querySelectorAll('.vitals-row-selected').forEach(other=>{other.classList.remove('vitals-row-selected');other.removeAttribute('aria-current');});
+    if(!selected){row.classList.add('vitals-row-selected');row.setAttribute('aria-current','true');}
+  }
+  vitalsTable?.querySelectorAll('tbody tr').forEach(row=>{row.tabIndex=0;row.title='Click to highlight row; click again to clear';});
+  vitalsTable?.addEventListener('click',event=>selectVitalsRow(event.target.closest('tr')));
+  vitalsTable?.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('tbody tr')){event.preventDefault();selectVitalsRow(event.target);}});
 
   // close button
   document.getElementById('close-btn')?.addEventListener('click', (e) => {
