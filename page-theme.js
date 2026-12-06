@@ -1585,3 +1585,63 @@ window.addEventListener('cep-theme-css-ready',()=>{
   style.textContent='@media(max-width:760px),(hover:none) and (pointer:coarse){'+root+fields+'{font-size: max(16px, 1em)!important;}}';
   document.head.append(style);
 })();
+
+/* Palette title bands for saved notes and their search/pinned presentations. */
+(() => {
+  if ((location.pathname.split('/').pop() || '').toLowerCase() === 'rncnp.html') return;
+  const titles='.note-title,.pinned-note-title,.cep-source-title,.cep-source-note-title';
+  const surfaces='.note-card,.note-tile,.cep-source-surface,.cep-source-chat';
+  const style=document.createElement('style');
+  style.id='cep-note-palette-title-bands';
+  style.textContent='html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body [data-cep-palette-title-band="true"]:not(#cep-note-title-unused){display:block!important;background:var(--cep-note-title-fill)!important;color:var(--cep-note-title-ink)!important;-webkit-text-fill-color:var(--cep-note-title-ink)!important;padding:7px 10px!important;border-radius:6px 6px 0 0!important;margin-bottom:8px!important;box-sizing:border-box!important;text-shadow:none!important;}html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body [data-cep-palette-title-band="true"]:not(#cep-note-title-unused) *{color:var(--cep-note-title-ink)!important;-webkit-text-fill-color:var(--cep-note-title-ink)!important;}';
+  document.head.append(style);
+  function rgb(value){
+    const hex=String(value).trim().match(/^#([0-9a-f]{6})$/i);
+    if(hex)return [0,2,4].map(i=>parseInt(hex[1].slice(i,i+2),16));
+    const m=String(value).match(/^rgba?\(([^)]+)\)/);
+    return m?m[1].split(/[,\s/]+/).filter(Boolean).slice(0,3).map(Number):null;
+  }
+  const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  function paint(title){
+    if(title.closest('[contenteditable="true"],.editing-note,.is-editing'))return;
+    const theme=document.documentElement.dataset.xlyneveColorTheme;
+    const surface=title.closest(surfaces);
+    if(!surface || !theme || ['pastel-windows','mint-desktop'].includes(theme)){
+      title.removeAttribute('data-cep-palette-title-band');return;
+    }
+    const palette=window.getCepThemePalette?.()||[];
+    if(!palette.length)return;
+    const computed=getComputedStyle(surface),body=rgb(computed.backgroundColor)||rgb(computed.getPropertyValue('--clinical-panel'));
+    const solid=computed.getPropertyValue('--card-solid').trim();
+    let index=palette.findIndex(c=>c.solid.toLowerCase()===solid.toLowerCase());
+    if(index<0)index=Number(surface.dataset.cepPaletteIndex)||0;
+    let colour=palette[index%palette.length];
+    if(body && rgb(colour.solid) && distance(rgb(colour.solid),body)<35){
+      colour=palette.reduce((best,c)=>rgb(c.solid)&&distance(rgb(c.solid),body)>distance(rgb(best.solid),body)?c:best,colour);
+    }
+    title.style.setProperty('--cep-note-title-fill',colour.solid);
+    title.style.setProperty('--cep-note-title-ink',colour.ink);
+    title.dataset.cepPaletteTitleBand='true';
+  }
+  const pending=new Set();let frame;
+  function schedule(scope=document){
+    pending.add(scope);
+    if(frame)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      for(const scope of pending){
+        if(scope.nodeType===1 && scope.matches(titles))paint(scope);
+        scope.querySelectorAll?.(titles).forEach(paint);
+      }
+      pending.clear();
+    });
+  }
+  function start(){
+    schedule();
+    new MutationObserver(records=>{
+      for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1)schedule(node);
+    }).observe(document.body,{subtree:true,childList:true});
+  }
+  window.addEventListener('cep-theme-css-ready',()=>schedule());
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
