@@ -2405,7 +2405,7 @@ select option {
   <link rel="stylesheet" href="affected-pages-theme.css?v=20260826-3">
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
-<script src="typing-spellcheck.js?v=20261002-1" defer></script>
+<script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -3691,18 +3691,10 @@ function autoGrowChecklistTextarea(el) {
 }
 
 function autoGrowTextarea(el) {
-  if (!el) return;
-  el.style.height = 'auto';
-  el.style.height = `${el.scrollHeight}px`;
+  autoGrowChecklistTextarea(el);
 }
 function autoResizeInputTextarea(el) {
-  if (!el) return;
-
-  el.style.height = 'auto';
-
-  requestAnimationFrame(() => {
-    el.style.height = `${el.scrollHeight}px`;
-  });
+  autoGrowChecklistTextarea(el);
 }
 function setupPrivateNotesAutoGrow() {
   [
@@ -6036,7 +6028,11 @@ function setupMobileTopbar() {
   resetForDesktop();
 }
 
-safeAddListener(searchInput, 'input', renderTemplates);
+let templateSearchTimer;
+safeAddListener(searchInput, 'input', () => {
+  clearTimeout(templateSearchTimer);
+  templateSearchTimer = setTimeout(renderTemplates, 120);
+});
 safeAddListener(categoryFilter, 'change', renderTemplates);
 safeAddListener(heroTemplateToggle, 'click', () => {
   if (!heroTemplateInfo || !activeTemplateDesc) return;

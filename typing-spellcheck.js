@@ -20,8 +20,15 @@
   }
   document.body.spellcheck = false;
   scan();
-  document.addEventListener('focusin', () => scan(), true);
-  document.addEventListener('focusout', () => queueMicrotask(() => scan()), true);
+  function syncFocusTarget(target) {
+    const field = target?.closest?.(selector);
+    if (field) sync(field);
+  }
+  document.addEventListener('focusin', event => syncFocusTarget(event.target), true);
+  document.addEventListener('focusout', event => {
+    const target = event.target;
+    queueMicrotask(() => syncFocusTarget(target));
+  }, true);
   new MutationObserver(records => {
     records.forEach(record => {
       if (record.type === 'attributes') scan(record.target);
