@@ -302,7 +302,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const lavenderMintPalette = [{"rgb":"255, 248, 234","solid":"#fff8ea","ink":"#181818","outline":"#202020"},{"rgb":"197, 190, 245","solid":"#c5bef5","ink":"#181818","outline":"#202020"},{"rgb":"255, 221, 145","solid":"#ffdd91","ink":"#181818","outline":"#202020"},{"rgb":"126, 183, 150","solid":"#7eb796","ink":"#181818","outline":"#202020"}];
   const lilacTaskPalette = [{"rgb":"216, 202, 241","solid":"#d8caf1","ink":"#222225","outline":"#303034"},{"rgb":"198, 231, 233","solid":"#c6e7e9","ink":"#222225","outline":"#303034"},{"rgb":"247, 245, 164","solid":"#f7f5a4","ink":"#222225","outline":"#303034"},{"rgb":"255, 255, 255","solid":"#ffffff","ink":"#222225","outline":"#303034"}];
   const themeStorageKey = "xlyneve-color-theme";
-  const removedThemes = new Set(["berry", "anatomy", "warm-medley", "colour-pop", "oyster-mist", "blush-marble"]);
+  const removedThemes = new Set(["berry", "anatomy", "warm-medley", "colour-pop", "oyster-mist", "blush-marble", "sculpted", "soft-spectrum", "midnight-glass", "frost-outline", "soft-stone"]);
   const deletedThemeStorageKey = "xlyneve-deleted-themes";
   let deletedThemes = new Set();
   try {
@@ -1594,7 +1594,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const style=document.createElement('style');
   style.id='cep-note-palette-title-bands';
   style.textContent='html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body [data-cep-palette-title-band="true"]:not(#cep-note-title-unused){display:block!important;background:var(--cep-note-title-fill)!important;color:var(--cep-note-title-ink)!important;-webkit-text-fill-color:var(--cep-note-title-ink)!important;padding:7px 10px!important;border-radius:6px 6px 0 0!important;margin-bottom:8px!important;box-sizing:border-box!important;text-shadow:none!important;}html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body [data-cep-palette-title-band="true"]:not(#cep-note-title-unused) *{color:var(--cep-note-title-ink)!important;-webkit-text-fill-color:var(--cep-note-title-ink)!important;}';
-  style.textContent+="html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:is([data-xlyneve-color-theme=\"pastel-rose-5d\"],[data-xlyneve-color-theme=\"pastel-rose-recessed\"],[data-xlyneve-color-theme=\"hoya\"],[data-xlyneve-color-theme=\"lake-mist\"],[data-xlyneve-color-theme=\"palm-springs\"]) body :is(.note-title,.pinned-note-title,.cep-source-title,.cep-source-note-title,.cep-chat-note-title):not(#cep-rose-title-unused){background:transparent!important;background-image:none!important;border:0!important;border-bottom:1px solid #000!important;border-radius:0!important;padding:0 0 7px!important;margin-bottom:8px!important;box-shadow:none!important;}";
+  style.textContent+="html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:is([data-xlyneve-color-theme=\"pastel-rose-5d\"],[data-xlyneve-color-theme=\"pastel-rose-recessed\"],[data-xlyneve-color-theme=\"hoya\"],[data-xlyneve-color-theme=\"lake-mist\"],[data-xlyneve-color-theme=\"palm-springs\"],[data-xlyneve-color-theme=\"pastel-jumper\"],[data-xlyneve-color-theme=\"mint-ceramic\"],[data-xlyneve-color-theme=\"aurora\"],[data-xlyneve-color-theme=\"pearl-silver\"],[data-xlyneve-color-theme=\"grey-lavender\"],[data-xlyneve-color-theme=\"clay-relief\"],[data-xlyneve-color-theme=\"warm-ivory\"],[data-xlyneve-color-theme=\"cloud-glass\"],[data-xlyneve-color-theme=\"lavender-glass\"],[data-xlyneve-color-theme=\"quiet-stone\"],[data-xlyneve-color-theme=\"vintage-pastel\"],[data-xlyneve-color-theme=\"mist-sculpture\"]) body :is(.note-title,.pinned-note-title,.cep-source-title,.cep-source-note-title,.cep-chat-note-title):not(#cep-rose-title-unused){background:transparent!important;background-image:none!important;border:0!important;border-bottom:1px solid #000!important;border-radius:0!important;padding:0 0 7px!important;margin-bottom:8px!important;box-shadow:none!important;}html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root[data-xlyneve-color-theme=\"lilac-task\"] body :is(.note-card,.note-tile,.pinned-note,.message.bot .chatBubble,.cep-source-surface,.cep-source-chat):not(#cep-lilac-white-unused):not(#cep-lilac-white-edge):not(#cep-lilac-white-panel):not(#cep-lilac-white-card):not(#cep-lilac-white-5):not(#cep-lilac-white-6):not(#cep-lilac-white-7):not(#cep-lilac-white-8){background:#fff!important;background-image:none!important;}";
   document.head.append(style);
   function rgb(value){
     const hex=String(value).trim().match(/^#([0-9a-f]{6})$/i);
@@ -1607,7 +1607,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
     if(title.closest('[contenteditable="true"],.editing-note,.is-editing'))return;
     const theme=document.documentElement.dataset.xlyneveColorTheme;
     const surface=title.closest(surfaces);
-    if(!surface || !theme || ['pastel-windows','mint-desktop','pastel-rose-5d','pastel-rose-recessed','hoya','lake-mist','palm-springs'].includes(theme)){
+    if(!surface || !theme || ["pastel-windows","mint-desktop","pastel-rose-5d","pastel-rose-recessed","hoya","lake-mist","palm-springs","pastel-jumper","mint-ceramic","aurora","pearl-silver","grey-lavender","clay-relief","warm-ivory","cloud-glass","lavender-glass","quiet-stone","vintage-pastel","mist-sculpture"].includes(theme)){
       title.removeAttribute('data-cep-palette-title-band');return;
     }
     const palette=window.getCepThemePalette?.()||[];
@@ -1620,7 +1620,12 @@ window.addEventListener('cep-theme-css-ready',()=>{
     // Rotate through the paired palette instead of collapsing pale rose cards
     // onto the single darkest swatch.
     let colour=palette[(index+(roseTheme?1:0))%palette.length];
-    if(!roseTheme && body && rgb(colour.solid) && distance(rgb(colour.solid),body)<35){
+    if(theme==='porcelain'){
+      const swatches=[{solid:'#9fb5d1',ink:'#353833'},{solid:'#e8c2c0',ink:'#353833'}];
+      let seed=0;for(const character of title.textContent.trim())seed=(seed*31+character.codePointAt(0))>>>0;
+      colour=swatches[seed%swatches.length];
+    }
+    if(theme!=='porcelain' && !roseTheme && body && rgb(colour.solid) && distance(rgb(colour.solid),body)<35){
       colour=palette.reduce((best,c)=>rgb(c.solid)&&distance(rgb(c.solid),body)>distance(rgb(best.solid),body)?c:best,colour);
     }
     title.style.setProperty('--cep-note-title-fill',colour.solid);
