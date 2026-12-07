@@ -1615,8 +1615,11 @@ window.addEventListener('cep-theme-css-ready',()=>{
     const solid=computed.getPropertyValue('--card-solid').trim();
     let index=palette.findIndex(c=>c.solid.toLowerCase()===solid.toLowerCase());
     if(index<0)index=Number(surface.dataset.cepPaletteIndex)||0;
-    let colour=palette[index%palette.length];
-    if(body && rgb(colour.solid) && distance(rgb(colour.solid),body)<35){
+    const roseTheme=theme==='pastel-rose-5d'||theme==='pastel-rose-recessed';
+    // Rotate through the paired palette instead of collapsing pale rose cards
+    // onto the single darkest swatch.
+    let colour=palette[(index+(roseTheme?1:0))%palette.length];
+    if(!roseTheme && body && rgb(colour.solid) && distance(rgb(colour.solid),body)<35){
       colour=palette.reduce((best,c)=>rgb(c.solid)&&distance(rgb(c.solid),body)>distance(rgb(best.solid),body)?c:best,colour);
     }
     title.style.setProperty('--cep-note-title-fill',colour.solid);
