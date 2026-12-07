@@ -1594,7 +1594,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const style=document.createElement('style');
   style.id='cep-note-palette-title-bands';
   style.textContent='html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body [data-cep-palette-title-band="true"]:not(#cep-note-title-unused){display:block!important;background:var(--cep-note-title-fill)!important;color:var(--cep-note-title-ink)!important;-webkit-text-fill-color:var(--cep-note-title-ink)!important;padding:7px 10px!important;border-radius:6px 6px 0 0!important;margin-bottom:8px!important;box-sizing:border-box!important;text-shadow:none!important;}html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body [data-cep-palette-title-band="true"]:not(#cep-note-title-unused) *{color:var(--cep-note-title-ink)!important;-webkit-text-fill-color:var(--cep-note-title-ink)!important;}';
-  style.textContent+="html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:is([data-xlyneve-color-theme=\"pastel-rose-5d\"],[data-xlyneve-color-theme=\"pastel-rose-recessed\"],[data-xlyneve-color-theme=\"hoya\"],[data-xlyneve-color-theme=\"lake-mist\"]) body :is(.note-title,.pinned-note-title,.cep-source-title,.cep-source-note-title,.cep-chat-note-title):not(#cep-rose-title-unused){background:transparent!important;background-image:none!important;border:0!important;border-bottom:1px solid #000!important;border-radius:0!important;padding:0 0 7px!important;margin-bottom:8px!important;box-shadow:none!important;}";
+  style.textContent+="html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:is([data-xlyneve-color-theme=\"pastel-rose-5d\"],[data-xlyneve-color-theme=\"pastel-rose-recessed\"],[data-xlyneve-color-theme=\"hoya\"],[data-xlyneve-color-theme=\"lake-mist\"],[data-xlyneve-color-theme=\"palm-springs\"]) body :is(.note-title,.pinned-note-title,.cep-source-title,.cep-source-note-title,.cep-chat-note-title):not(#cep-rose-title-unused){background:transparent!important;background-image:none!important;border:0!important;border-bottom:1px solid #000!important;border-radius:0!important;padding:0 0 7px!important;margin-bottom:8px!important;box-shadow:none!important;}";
   document.head.append(style);
   function rgb(value){
     const hex=String(value).trim().match(/^#([0-9a-f]{6})$/i);
@@ -1607,7 +1607,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
     if(title.closest('[contenteditable="true"],.editing-note,.is-editing'))return;
     const theme=document.documentElement.dataset.xlyneveColorTheme;
     const surface=title.closest(surfaces);
-    if(!surface || !theme || ['pastel-windows','mint-desktop','pastel-rose-5d','pastel-rose-recessed','hoya','lake-mist'].includes(theme)){
+    if(!surface || !theme || ['pastel-windows','mint-desktop','pastel-rose-5d','pastel-rose-recessed','hoya','lake-mist','palm-springs'].includes(theme)){
       title.removeAttribute('data-cep-palette-title-band');return;
     }
     const palette=window.getCepThemePalette?.()||[];
