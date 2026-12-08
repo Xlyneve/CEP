@@ -303,7 +303,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const lavenderMintPalette = [{"rgb":"255, 248, 234","solid":"#fff8ea","ink":"#181818","outline":"#202020"},{"rgb":"197, 190, 245","solid":"#c5bef5","ink":"#181818","outline":"#202020"},{"rgb":"255, 221, 145","solid":"#ffdd91","ink":"#181818","outline":"#202020"},{"rgb":"126, 183, 150","solid":"#7eb796","ink":"#181818","outline":"#202020"}];
   const lilacTaskPalette = [{"rgb":"216, 202, 241","solid":"#d8caf1","ink":"#222225","outline":"#303034"},{"rgb":"198, 231, 233","solid":"#c6e7e9","ink":"#222225","outline":"#303034"},{"rgb":"247, 245, 164","solid":"#f7f5a4","ink":"#222225","outline":"#303034"},{"rgb":"255, 255, 255","solid":"#ffffff","ink":"#222225","outline":"#303034"}];
   const themeStorageKey = "xlyneve-color-theme";
-  const removedThemes = new Set(["berry", "anatomy", "warm-medley", "colour-pop", "oyster-mist", "blush-marble", "sculpted", "soft-spectrum", "midnight-glass", "frost-outline", "soft-stone"]);
+  const removedThemes = new Set(["retro-pop", "berry", "anatomy", "warm-medley", "colour-pop", "oyster-mist", "blush-marble", "sculpted", "soft-spectrum", "midnight-glass", "frost-outline", "soft-stone"]);
   const deletedThemeStorageKey = "xlyneve-deleted-themes";
   let deletedThemes = new Set();
   try {
@@ -913,7 +913,6 @@ window.addEventListener('cep-theme-css-ready',()=>{
     ];
 
     themeOptions.push({value:"vintage-pastel",label:"Vintage Pastel 3D",colors:["#feecef", "#ffe5ad", "#deedc7", "#d4eef1", "#ede1ee"]});
-    themeOptions.push({value:"retro-pop",label:"Retro Pop",colors:["#e8e1ed","#67c9c5","#f2d46a","#c5b2dd","#e7b9cd","#ffffff"]});
     themeOptions.push({value:"pastel-windows",label:"Pastel Windows",colors:["#c2e5df","#fbf5e6","#facfcf","#c9f4e7","#e2c9f5","#ffedb6"]});
     themeOptions.push({value:"mint-desktop",label:"Mint Desktop",colors:["#c4e3db","#faf4e4","#33362e","#f2d1d0","#f4d795"]});
     themeOptions.push({value:"lavender-ink",label:"Lavender Ink",colors:["#d4cfd5","#f1ecdd","#30322a","#c2acd0","#8c729f"]});
