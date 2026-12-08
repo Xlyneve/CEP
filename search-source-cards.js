@@ -129,7 +129,7 @@ function refreshSourcePalette(surface) {
   surface.dataset.sharedPaletteColor='true';
   if(surface.classList.contains('cep-source-chat'))window.refreshCepChatTitlePalette?.(surface);
   if (hasSavedColour || savedNotebookColour) {
-    surface.style.setProperty('background',colour.solid,'important');
+    surface.style.setProperty('background',`var(--cep-card-surface, ${colour.solid})`,'important');
     surface.style.setProperty('color',colour.ink,'important');
   }
 }

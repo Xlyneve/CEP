@@ -123,12 +123,12 @@
     if(legacy){
       const background=legacy.backgroundColor,ink=legacy.color;
       if(typeof background==='string' && CSS.supports('background-color',background)){
-        surface.style.setProperty('background-color',background,'important');
+        surface.style.setProperty('background-color',`var(--cep-card-surface, ${background})`,'important');
         surface.style.setProperty('--card-solid',background);
       }
       const image=legacy.backgroundImage;
       const safeImage=typeof image==='string' && /^(?:(?:repeating-)?(?:linear|radial|conic)-gradient\(|none$)/i.test(image) && !/\b(?:url|image-set|image|paint)\s*\(/i.test(image) && CSS.supports('background-image',image);
-      surface.style.setProperty('background-image',safeImage?image:'none','important');
+      surface.style.setProperty('background-image',safeImage&&theme!=='vintage-pastel'?image:'none','important');
       if(typeof ink==='string' && CSS.supports('color',ink)){
         surface.style.setProperty('color',ink,'important');
         surface.style.setProperty('--card-ink',ink);
@@ -143,7 +143,7 @@
     const sameTheme=saved.theme===(document.documentElement.dataset.xlyneveColorTheme||'original');
     const tokens=sameTheme?saved:colour?{solid:colour.solid,glass:`rgba(${colour.rgb}, .74)`,ink:colour.ink,outline:colour.outline||''}:null;
     if(tokens)for(const key of ['solid','glass','ink','outline'])if(tokens[key])surface.style.setProperty('--card-'+key,tokens[key]);
-    if(sameTheme){surface.style.setProperty('background',saved.background,'important');surface.style.setProperty('color',saved.color,'important');}
+    if(sameTheme){surface.style.setProperty('background',`var(--cep-card-surface, ${saved.background})`,'important');surface.style.setProperty('color',saved.color,'important');}
     surface.dataset.sharedPaletteColor='true';
   }
   async function pin(card,identity) {
