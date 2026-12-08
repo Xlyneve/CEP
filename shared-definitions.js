@@ -36,19 +36,19 @@
     const video=window.CEPNoteVideoLinks?.kind(url.href) || (!window.CEPNoteVideoLinks && (/\.(?:mp4|webm|mov|m4v|ogv)$/i.test(url.pathname) || /^(?:www\.)?(?:youtube\.com|youtu\.be|vimeo\.com|player\.vimeo\.com|fb\.watch)$/.test(url.hostname)));
     const link=document.createElement('a');link.href=url.href;
     link.className=video?'cep-note-video-link':'cep-concept-website-link';
-    link.textContent=video?'Watch here':'Open website';
+    link.textContent=video?'Watch here':'';
     link.setAttribute('aria-label',video?'Watch video':'Open website: '+url.hostname);
     link.title=url.href;link.target='_blank';link.rel='noopener noreferrer';
     if(!video){
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-      svg.style.cssText='width:15px!important;height:15px!important;flex:0 0 15px;color:inherit!important;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;';
-      const path=document.createElementNS(svg.namespaceURI,'path');
-      path.setAttribute('d','M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7');svg.append(path);
+      svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M14 3h7v7M21 3l-11 11M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5');svg.append(path);
+      for(const [name,value]of Object.entries({width:'14px',height:'14px',display:'block',flex:'0 0 14px',fill:'none',stroke:'currentColor'}))svg.style.setProperty(name,value,'important');
       const label=document.createElement('span');label.textContent='Open website';
-      label.style.cssText='font:inherit;color:inherit;-webkit-text-fill-color:currentColor;';
-      link.replaceChildren(svg,label);
-      link.style.cssText='display:inline-flex!important;align-items:center;gap:5px;padding:5px 8px!important;margin:8px 0!important;border:1px solid var(--clinical-edge,#c2acd0)!important;border-radius:7px!important;background:var(--clinical-accent,#c2acd0)!important;color:var(--clinical-accent-ink,var(--theme-ink,#30322a))!important;-webkit-text-fill-color:currentColor!important;font:600 12px/1.3 Tahoma,sans-serif!important;text-decoration:none!important;box-shadow:none!important;white-space:nowrap;';
+      label.style.setProperty('font','400 12px/1.2 system-ui,sans-serif','important');label.style.setProperty('white-space','nowrap','important');label.style.setProperty('color','inherit','important');
+      link.append(svg,label);
+      for(const [name,value]of Object.entries({display:'inline-flex','align-items':'center',gap:'5px',width:'fit-content','max-width':'100%','box-sizing':'border-box',padding:'5px 9px',margin:'6px 0',border:'1px solid var(--clinical-edge,var(--quick-edge,#d5cbdc))','border-radius':'999px',background:'var(--clinical-accent,var(--quick-accent,#d8c7e9))',color:'var(--clinical-accent-ink,var(--quick-accent-ink,#40363b))','-webkit-text-fill-color':'currentColor',font:'400 12px/1.2 system-ui,sans-serif','white-space':'nowrap','text-decoration':'none','box-shadow':'none'}))link.style.setProperty(name,value,'important');
     }
     footer.append(link);container.append(footer);if(video)window.CEPNoteVideoLinks?.decorate(footer);return true;
   }

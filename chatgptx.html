@@ -5260,6 +5260,9 @@ function printNoteBubble(bubble, includeDefinitions = false) {
   });
 }
 
+// All themes use the first authored line as a plain, readable note title.
+import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
+
 function displayNotesInto(targetEl, notes) {
   if (!notes.length) {
     const msg = document.createElement('div');
@@ -5279,7 +5282,9 @@ function displayNotesInto(targetEl, notes) {
     const bubble = document.createElement('div');
     bubble.className = 'chatBubble';
     bubble.dataset.homePinId = note.id;
+    bubble.dataset.cepThemeColorIndex = String(Math.max(0, notesCache.findIndex(saved => saved.id === note.id)));
     CEPSecurity.setHTML(bubble, conceptLinkifyHTML(linkify(stripLegacyTableControls(note.content || ''))));
+    decorateXgptNoteTitle(bubble);
     if (bubble.querySelector('mark.underlineMatch')) bubble.classList.add('search-result-bubble');
     decorateNoteVideoLinks(bubble);
     setTableCellsEditable(bubble, false);
@@ -5508,6 +5513,7 @@ arrowBtn.addEventListener('mousedown', (e) => {
           note.content = updated;
 
           bubble.innerHTML = conceptLinkifyHTML(stripLegacyTableControls(updated));
+          decorateXgptNoteTitle(bubble);
           decorateNoteVideoLinks(bubble);
           setTableCellsEditable(bubble, false);
           hideEmojiPanel();

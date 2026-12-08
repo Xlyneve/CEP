@@ -413,6 +413,13 @@ html[data-xlyneve-color-theme] .header-container h1 {
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261002-1" defer></script>
   <script src="note-timestamps.js?v=20261104-1"></script>
+
+<style>
+/* Palette swatches stay usable and clearly selected in every theme. */
+html:not(#note-colors):not(#note-colors-edge):not(#note-colors-size):not(#note-colors-state) body .note-tile .edit-bar {flex-wrap:wrap !important;gap:7px !important;}
+html:not(#note-colors):not(#note-colors-edge):not(#note-colors-size):not(#note-colors-state) body .note-tile .edit-bar .color-btn {width:18px !important;height:18px !important;min-width:18px !important;min-height:18px !important;flex:0 0 18px !important;padding:0 !important;border-radius:50% !important;box-shadow:none !important;}
+html:not(#note-colors):not(#note-colors-edge):not(#note-colors-size):not(#note-colors-state) body .note-tile .edit-bar .color-btn[aria-pressed="true"] {outline:2px solid var(--card-ink,var(--theme-ink,#25232b)) !important;outline-offset:2px !important;}
+</style>
 </head>
 <body>
   <div class="header-container">
@@ -693,9 +700,9 @@ editBar.className = "edit-bar";
 
 let updatingColour = false;
 function applySelectedColour() {
-  const palette = window.getCepThemePalette?.() || [];
-  if (!Number.isInteger(note.paletteIndex) || note.paletteIndex < 0 || !palette.length) return;
-  const colour = palette[note.paletteIndex % palette.length];
+  const palette = window.getCepNoteColorPalette?.() || window.getCepThemePalette?.() || [];
+  const colour = window.getCepNoteColor?.(note) || (Number.isInteger(note.paletteIndex) && palette.length ? palette[note.paletteIndex % palette.length] : null);
+  if (!colour) return;
   tile.dataset.sharedPaletteColor = "true";
   tile.style.setProperty("background", colour.solid, "important");
   tile.style.setProperty("color", colour.ink, "important");
@@ -705,7 +712,7 @@ function applySelectedColour() {
   tile.style.setProperty("--card-outline", colour.outline || colour.solid);
 }
 function renderColourOptions() {
-  const palette = window.getCepThemePalette?.() || [];
+  const palette = window.getCepNoteColorPalette?.() || window.getCepThemePalette?.() || [];
   editBar.replaceChildren();
   applySelectedColour();
   palette.forEach((colour, paletteIndex) => {
@@ -714,7 +721,7 @@ function renderColourOptions() {
     btn.className = "color-btn";
     btn.title = "Note background " + (paletteIndex + 1);
     btn.setAttribute("aria-label", btn.title);
-    btn.setAttribute("aria-pressed", String(Number.isInteger(note.paletteIndex) && note.paletteIndex % palette.length === paletteIndex));
+    btn.setAttribute("aria-pressed", String(window.getCepNoteColor?.(note)?.paletteIndex === paletteIndex));
     btn.style.setProperty("background", colour.solid, "important");
     btn.style.setProperty("border-color", colour.outline || colour.solid, "important");
     btn.onclick = async e => {
@@ -812,6 +819,10 @@ grid.appendChild(tile);
   requestAnimationFrame(() => resizeTiles());
   enableTileClickZoom();
 }
+
+window.addEventListener('cep-theme-css-ready', () => {
+  document.querySelectorAll('.edit-bar').forEach(bar => bar.refreshPalette?.());
+});
 
 // Search listener
 document.getElementById("searchInput")?.addEventListener("input", debounceSearch(e => {

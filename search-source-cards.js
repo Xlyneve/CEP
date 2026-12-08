@@ -44,6 +44,8 @@ function installThemeStyles() {
         const context = Object.keys(pageContexts).find(name=>selector.includes('.'+name));
         if (selector.includes('body:has(#chat)')) {
           if (selector.includes('.message.user')) continue;
+          // Search cards use the chat surface directly, without the source message wrapper.
+          selector = selector.replace(/\.message\.bot\s*>\s*|\.message\.bot\s+/g,'');
           const chatScope = 'body .cep-search-source[data-source-file="chatgptx.html"]:not(#cep-source-no-chat-id)';
           selector = selector.replace('body:has(#chat)', /^html\b/.test(selector) ? chatScope : 'html ' + chatScope);
         } else if (context) {
@@ -113,10 +115,11 @@ function installThemeStyles() {
 function refreshSourcePalette(surface) {
   const rawIndex=surface.dataset.cepPaletteIndex;
   const index=rawIndex === '' ? undefined : Number(rawIndex);
-  const palette=window.getCepThemePalette?.() || [];
+  const palette=(surface.dataset.cepPaletteFile==='notes.html'?window.getCepNoteColorPalette?.():null) || window.getCepThemePalette?.() || [];
   const savedIndex=Number(surface.dataset.cepThemeColorIndex);
   const hasSavedColour=surface.dataset.cepThemeColorIndex !== undefined && Number.isInteger(savedIndex) && savedIndex >= 0 && palette.length;
-  const colour=hasSavedColour ? palette[savedIndex % palette.length] : window.getCepSourceCardColour?.(surface.dataset.cepPaletteFile,index,surface.dataset.cepPaletteClass,surface.dataset.cepPaletteId);
+  const savedNotebookColour=surface.dataset.cepPaletteFile==='notes.html'?window.getCepNoteColor?.(surface._cepNotebookRecord):null;
+  const colour=savedNotebookColour || (hasSavedColour ? palette[savedIndex % palette.length] : window.getCepSourceCardColour?.(surface.dataset.cepPaletteFile,index,surface.dataset.cepPaletteClass,surface.dataset.cepPaletteId));
   if (!colour) return;
   surface.style.setProperty('--card-glass',`rgba(${colour.rgb}, .74)`);
   surface.style.setProperty('--card-solid',colour.solid);
@@ -125,7 +128,7 @@ function refreshSourcePalette(surface) {
   else surface.style.removeProperty('--card-outline');
   surface.dataset.sharedPaletteColor='true';
   if(surface.classList.contains('cep-source-chat'))window.refreshCepChatTitlePalette?.(surface);
-  if (hasSavedColour) {
+  if (hasSavedColour || savedNotebookColour) {
     surface.style.setProperty('background',colour.solid,'important');
     surface.style.setProperty('color',colour.ink,'important');
   }
@@ -198,6 +201,7 @@ export function applySourceSearchSkin(parent, entry) {
   const cardClass = file === 'notes.html' ? 'note-tile note-card' : 'note-card';
   if (surface.classList.contains('cep-source-surface')) {
     surface.dataset.cepPaletteFile = file;
+    if(file==='notes.html')surface._cepNotebookRecord=entry.record?.data||{color:entry.cardColour};
     if(file==='chatgptx.html')surface.dataset.cepPaletteId=entry.focusId||entry.id||'';
     surface.dataset.cepPaletteIndex = String(entry.sourceIndex ?? entry.cardIndex ?? '');
     surface.dataset.cepPaletteClass = cardClass;

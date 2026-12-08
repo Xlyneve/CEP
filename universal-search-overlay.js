@@ -1,3 +1,4 @@
+import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
 import './note-timestamps.js?v=20261104-1';
 import * as searchWork from './search-scheduler.js?v=20261102-1';
 import './note-copy-text.js?v=15-modal-notice';
@@ -471,15 +472,16 @@ export async function loadXgptEntries({ forceRefresh = false } = {}) {
     const db = getFirestore(app);
     const cacheScope = `xgpt:${auth.currentUser.uid}:v1`;
     const [entries, media, definitions] = await Promise.all([
-      // v2 forces one clean reload after correcting the historic Xgpt dataset label.
-      loadPersistentSearchValue(`${cacheScope}:notes:v2`, async () => {
+      // v3 reloads cached entries with their full source-list palette positions.
+      loadPersistentSearchValue(`${cacheScope}:notes:v3`, async () => {
         const snapshot = await (forceRefresh ? getDocsFromServer : getDocs)(collection(db, 'notes'));
-        return snapshot.docs.map(note => {
+        const sourceNotes = [...snapshot.docs].sort((a,b) => (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0));
+        return sourceNotes.map((note, sourceIndex) => {
           const rawHtml = note.data().content || note.data().note || note.data().text || '';
           const text = textFromHtml(rawHtml).replace(/\[\[([^\]]+)\]\]/g, '$1');
           const firstLine = text.split(/[.!?]\s|\n/)[0].trim();
           return {
-            id: note.id, file: 'chatgptx.html', sourceTitle: 'Xgpt Notes',
+            id: note.id, sourceIndex, file: 'chatgptx.html', sourceTitle: 'Xgpt Notes',
             title: firstLine ? `Xgpt — ${firstLine.slice(0,72)}` : 'Xgpt Note', text, richHtml: rawHtml
           };
         });
@@ -913,6 +915,7 @@ export function renderXgptSearchRichContent(parent, html, terms = []) {
     if (!node.nodeValue || !terms.some(term => node.nodeValue.toLocaleLowerCase().includes(term))) return;
     const fragment = document.createDocumentFragment(); addHighlightedText(fragment, node.nodeValue, terms); node.replaceWith(fragment);
   });
+  decorateXgptNoteTitle(content);
   const tables = [...content.querySelectorAll('table')]; const images = [...content.querySelectorAll('img')];
   tables.forEach(prepareScrollableSearchTable);
   parent.append(...content.childNodes);

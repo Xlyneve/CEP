@@ -101,16 +101,44 @@
   function sourceAppearance(card){
     const surface=card.querySelector(':scope > .cep-source-surface,:scope > .cep-source-chat,:scope > .cep-source-form')||card;
     const style=getComputedStyle(surface),solid=style.getPropertyValue('--card-solid').trim();
-    const palette=window.getCepThemePalette?.()||[];
+    const notebook=card.matches('.note-tile')||!!card.closest('[data-source-file="notes.html"]');
+    const palette=(notebook?window.getCepNoteColorPalette?.():null)||window.getCepThemePalette?.()||[];
     return {theme:document.documentElement.dataset.xlyneveColorTheme||'original',
       paletteIndex:palette.findIndex(colour=>colour.solid.toLowerCase()===solid.toLowerCase()),
       background:style.background,color:style.color,
       solid,glass:style.getPropertyValue('--card-glass').trim(),ink:style.getPropertyValue('--card-ink').trim(),outline:style.getPropertyValue('--card-outline').trim()};
   }
-  function applySourceAppearance(card,entry){
-    const saved=entry.sourceCardAppearance;if(!saved)return;
+  function legacySourceAppearance(entry,key,theme){
+    let cached;
+    try { cached=JSON.parse(localStorage.getItem('cep-home-card-appearance:v1')||'{}')?.[key]?.[theme]; } catch {}
+    const saved=cached?.theme===theme?cached:entry.appearance;
+    return saved?.theme===theme?saved:null;
+  }
+  function applySourceAppearance(card,entry,key){
+    const theme=document.documentElement.dataset.xlyneveColorTheme||'original';
+    const saved=entry.sourceCardAppearance;
     const surface=card.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form')||card;
-    const palette=window.getCepThemePalette?.()||[],colour=saved.paletteIndex>=0?palette[saved.paletteIndex%palette.length]:null;
+    // Older pins stored colour in entry.appearance or a per-theme local cache.
+    const legacy=(!saved || saved.theme!==theme)?legacySourceAppearance(entry,key,theme):null;
+    if(legacy){
+      const background=legacy.backgroundColor,ink=legacy.color;
+      if(typeof background==='string' && CSS.supports('background-color',background)){
+        surface.style.setProperty('background-color',background,'important');
+        surface.style.setProperty('--card-solid',background);
+      }
+      const image=legacy.backgroundImage;
+      const safeImage=typeof image==='string' && /^(?:(?:repeating-)?(?:linear|radial|conic)-gradient\(|none$)/i.test(image) && !/\b(?:url|image-set|image|paint)\s*\(/i.test(image) && CSS.supports('background-image',image);
+      surface.style.setProperty('background-image',safeImage?image:'none','important');
+      if(typeof ink==='string' && CSS.supports('color',ink)){
+        surface.style.setProperty('color',ink,'important');
+        surface.style.setProperty('--card-ink',ink);
+        surface.style.setProperty('-webkit-text-fill-color','currentColor','important');
+      }
+      surface.dataset.sharedPaletteColor='true';
+      return;
+    }
+    if(!saved)return;
+    const palette=(entry.file?.toLowerCase()==='notes.html'?window.getCepNoteColorPalette?.():null)||window.getCepThemePalette?.()||[],colour=saved.paletteIndex>=0?palette[saved.paletteIndex%palette.length]:null;
     if(saved.paletteIndex>=0)surface.dataset.cepThemeColorIndex=String(saved.paletteIndex);
     const sameTheme=saved.theme===(document.documentElement.dataset.xlyneveColorTheme||'original');
     const tokens=sameTheme?saved:colour?{solid:colour.solid,glass:`rgba(${colour.rgb}, .74)`,ink:colour.ink,outline:colour.outline||''}:null;
@@ -338,7 +366,7 @@
       card.append(body);
     } else if(!window.renderSourceSearchCard(card,entry,[]))window.CEPSecurity.setHTML(card,entry.richHtml);
     window.applySourceSearchSkin(card,entry);
-    applySourceAppearance(card,entry);
+    applySourceAppearance(card,entry,pin.key);
     const pinnedTitle=card.querySelector('.cep-source-title,.cep-source-note-title,.universal-search-native-title,.note-title,.cep-source-view > strong');
     if(pinnedTitle){
       pinnedTitle.style.setProperty('text-align','center','important');
@@ -522,6 +550,7 @@
     if(home){syncMobilePins();void startHome();}
   }
   window.addEventListener('storage',event=>{if(event.key===cacheKey){try{pins=new Map(JSON.parse(event.newValue||'[]').map(pin=>[pin.key,pin]));updateButtons();if(home)queueRender();}catch{}}});
+  window.addEventListener('storage',event=>{if(home&&event.key==='cep-home-card-appearance:v1'){for(const widget of widgets.values())widget._entry=null;queueRender();}});
   window.addEventListener('cep-search-helpers-ready',()=>{if(home){queueRender();void watchSources();}});
   window.addEventListener('cep-theme-css-ready',()=>{if(home){for(const widget of widgets.values())widget._entry=null;queueRender();}});
   window.addEventListener('cep-search-cache-invalidated',()=>{if(home)void watchSources();});

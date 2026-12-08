@@ -108,7 +108,7 @@
     let timer = null, start = null, activated = false;
     const cancel = () => { clearTimeout(timer); timer = null; start = null; };
     doc.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || event.target.closest("button,a,input,select,.homepage-notepad-drag-handle,.homepage-calendar-bar")) return;
+      if (event.button !== 0 || !event.target.closest(".day.embedded-selected-day") || event.target.closest("button,a,input,select,.homepage-notepad-drag-handle,.homepage-calendar-bar")) return;
       cancel(); activated = false;
       start = { x:event.clientX, y:event.clientY };
       timer = setTimeout(() => { timer = null; activated = true; toggle(); }, 600);
@@ -165,8 +165,8 @@
   }
   function movePanel(x, y) {
     if (!panel || mobileCalendar()) return;
-    panel.style.left = `${Math.max(0, Math.min(x, innerWidth - panel.offsetWidth - 8))}px`;
-    panel.style.top = `${Math.max(0, Math.min(y, innerHeight - panel.offsetHeight - 8))}px`;
+    panel.style.left = `${Math.max(0, Math.min(x, innerWidth - panel.offsetWidth))}px`;
+    panel.style.top = `${Math.max(0, Math.min(y, innerHeight - panel.offsetHeight))}px`;
   }
   function restoreLayout() {
     const compact = matchMedia("(max-width:600px)").matches;
@@ -207,8 +207,8 @@
       if (!gesture) return;
       const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
       if (resize) {
-        panel.style.width = `${Math.min(Math.max(240, gesture.width + dx), innerWidth - panel.offsetLeft - 8)}px`;
-        panel.style.height = `${Math.min(Math.max(200, gesture.height + dy), innerHeight - panel.offsetTop - 8)}px`;
+        panel.style.width = `${Math.min(Math.max(240, gesture.width + dx), innerWidth - panel.offsetLeft)}px`;
+        panel.style.height = `${Math.min(Math.max(200, gesture.height + dy), innerHeight - panel.offsetTop)}px`;
         if (panel.classList.contains("todo-open")) expandedPanelWidth = panel.offsetWidth;
         else collapsedWidth = panel.offsetWidth;
       } else movePanel(gesture.left + dx, gesture.top + dy);
@@ -258,7 +258,6 @@
     if (!panel) return;
     const isOpen = panel.classList.contains("todo-open");
     if (open !== isOpen) {
-      showToolbar();
       const rightEdge = panel.offsetLeft + panel.offsetWidth;
       if (mobileCalendar()) {
         panel.classList.toggle("todo-open", open);
@@ -371,7 +370,6 @@
     bar.addEventListener("pointerdown", showToolbar, true);
     bar.addEventListener("focusin", showToolbar);
     bar.addEventListener("click", showToolbar);
-    bindToolbarLongPress(panel, toggleToolbar);
     frame.addEventListener("load", () => {
       if (frame.contentDocument) {
         bindToolbarLongPress(frame.contentDocument, toggleToolbar);
@@ -388,7 +386,6 @@
     panel.append(bar, frame, resize); document.body.appendChild(panel);
     restoreLayout();
     placeCalendar();
-    showToolbar();
     setPanelTodoOpen(restoreTodoOpen);
     bindPointerHandle(bar, false); bindPointerHandle(resize, true);
   }
