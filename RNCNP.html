@@ -2978,7 +2978,7 @@ select option {
             <div class="section-header">
               <div>
                 <div class="section-heading">11. Generated consultation summary</div>
-                <div class="hint">Auto-build a clean note from what you entered</div>
+                <div class="hint">Generate, edit or paste here, then copy all. Generating again replaces this text.</div>
               </div>
               <div class="badge-row">
                 <span class="badge green">Copy-ready</span>
@@ -2986,14 +2986,14 @@ select option {
             </div>
 
             <div class="note-area">
-              <div class="preview-box" id="output"></div>
+              <textarea class="preview-box" id="output" aria-label="Editable consultation summary" placeholder="Generate a summary, then edit or paste text here."></textarea>
 
               <div class="divider"></div>
 
               <div class="footer-actions">
                 <div class="footer-left">
-                  <button class="glass-btn" id="copyBtn">📎 Copy summary</button>
-                  <button class="glass-btn" id="copyPlainBtn">🧾 Copy plain text</button>
+                  <button class="glass-btn" id="copyBtn" disabled>📋 Copy all</button>
+                  <button class="glass-btn" id="copyPlainBtn" disabled>🧾 Copy plain text</button>
                 </div>
                 <div class="footer-right">
                   <span class="small-note">Built for structured consults and cleaner prescribing logic.</span>
@@ -3260,7 +3260,7 @@ function setupTemplateDirtyTracking() {
   ];
 
   document.querySelectorAll(selectors.join(',')).forEach(el => {
-    if (el.closest('#antibioticDecisionChecklist')) return;
+    if (el === output || el.closest('#antibioticDecisionChecklist')) return;
     el.addEventListener('input', markTemplateDirty);
     el.addEventListener('change', markTemplateDirty);
   });
@@ -4612,13 +4612,14 @@ function clearForm() {
     'managementPlanFreeText'
   ].forEach(id => autoGrowTextarea(getField(id)));
 
-  if (output) output.innerHTML = '';
+  resetSummaryEditor();
 
   hasUnsavedTemplateEdits = false;
   suppressDirtyTracking = false;
 }
 
 function fillTemplatePrompts() {
+  resetSummaryEditor();
   const template = getActiveTemplate();
   if (!template) return;
   antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist, true);
@@ -5355,15 +5356,15 @@ if (patientLinks.length) {
   ].filter(Boolean).join('\n\n');
 }
 
-function renderSummaryHtml(text) {
-  const escaped = escapeHtml(text);
+function updateSummaryCopyButtons() {
+  const empty = !output?.value.trim();
+  if (copyBtn) copyBtn.disabled = empty;
+  if (copyPlainBtn) copyPlainBtn.disabled = empty;
+}
 
-  return escaped
-    .replace(
-      /(https?:\/\/[^\s<]+)/g,
-      '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>'
-    )
-    .replace(/\n/g, '<br>');
+function resetSummaryEditor() {
+  if (output) output.value = '';
+  updateSummaryCopyButtons();
 }
 
 function buildPatientInfoQrHtml() {
@@ -5386,7 +5387,9 @@ function generateSummary() {
   const summary = buildSummaryText();
   if (!output) return;
 
-  output.innerHTML = renderSummaryHtml(summary);
+  output.value = summary;
+  autoGrowTextarea(output);
+  updateSummaryCopyButtons();
 
   output.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -5790,7 +5793,7 @@ const printablePatientQrSection = patientQrLinks.length ? `
 }
 
 async function copyOutput(asPlainText = false) {
-  const text = buildSummaryText();
+  const text = output?.value || '';
   if (!text.trim()) return;
 
   try {
@@ -6056,6 +6059,7 @@ safeAddListener(fillTemplateBtn, 'click', fillTemplatePrompts);
 safeAddListener(clearBtn, 'click', clearForm);
 safeAddListener(generateBtn, 'click', generateSummary);
 safeAddListener(floatingGenerateBtn, 'click', generateSummary);
+safeAddListener(output, 'input', updateSummaryCopyButtons);
 safeAddListener(copyBtn, 'click', () => copyOutput(false));
 safeAddListener(copyPlainBtn, 'click', () => copyOutput(true));
 safeAddListener(printBtn, 'click', printFilledTemplate);
@@ -6422,7 +6426,7 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 }
 
 </style>
-<link rel="stylesheet" href="rncnp-theme.css?v=20261209-8">
+<link rel="stylesheet" href="rncnp-theme.css?v=20261209-9">
 <link rel="stylesheet" href="antibiotic-checklist.css?v=20261209-3">
 <script src="template-sidebar.js?v=20261004-1"></script>
 </body>
