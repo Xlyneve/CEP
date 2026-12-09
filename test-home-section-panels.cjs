@@ -45,6 +45,7 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
         assert.ok(box.x >= 0 && box.y >= 0);
         assert.ok(box.x + box.width <= width + 1);
         assert.ok(box.y + box.height <= 901);
+        assert.equal(await panel.locator('.dashboard-section-panel-tools,.dashboard-section-close').count(), 0);
         const link = panel.locator('.card').first();
         const href = await link.getAttribute('href');
         const linkBox = await link.boundingBox();
@@ -66,18 +67,20 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
         assert.equal(await link.getAttribute('href'), href);
 
         if (section === 'admin') {
-          await panel.locator('.dashboard-section-close').focus();
+          await link.focus();
           await page.mouse.move(0, 0);
           await page.clock.runFor(11000);
           assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'Focused panel must stay open past the timeout');
-          await panel.locator('.dashboard-section-close').click();
+          await page.keyboard.press('Escape');
+        } else if (section === 'notes') {
+          await page.mouse.click(2, 2);
         } else {
           await page.keyboard.press('Escape');
         }
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
         assert.equal(await panel.evaluate(element => element.hidden), true);
         assert.equal(await panel.evaluate(element => element.matches(':popover-open')), false);
-        assert.equal(await toggle.evaluate(element => element === document.activeElement), true);
+        if (section !== 'notes') assert.equal(await toggle.evaluate(element => element === document.activeElement), true);
         assert.deepEqual(await page.locator('#overlapping-pin').boundingBox(), pinBefore);
         assert.equal(await page.evaluate(point => document.elementFromPoint(point.x, point.y)?.id, point), 'overlapping-pin');
         await page.locator('#overlapping-pin').evaluate(element => element.remove());
@@ -105,7 +108,7 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
       assert.equal(await page.locator('#dashboardSection-admin').evaluate(element => element.hidden), true);
       assert.equal(await page.evaluate(() => localStorage.getItem('cep-home-card-pin-layout:v1')), storedLayout);
       assert.deepEqual(errors, []);
-      console.log(`${theme} ${width}: foreground layering, Close/Escape, focus, pin layout, action links and interaction-aware timeout passed`);
+      console.log(`${theme} ${width}: foreground layering, outside-click/Escape, minimal popup, focus, pin layout and action links passed`);
       await page.close();
     }
   } finally {
