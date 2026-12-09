@@ -731,6 +731,8 @@ html:root:root body .universal-search-filters[hidden] { display:none !important;
 #vital-signs-table {
   display: none;
   position: fixed;
+  inset: auto;
+  margin: 0;
   top: 50%;
   left: 50%;
 
@@ -4432,7 +4434,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 </div>
 
 <!-- Vital Signs Table -->
-<div id="vital-signs-table" role="dialog" aria-modal="true" aria-label="Vital signs">
+<div id="vital-signs-table" popover="manual" role="dialog" aria-modal="true" aria-label="Vital signs">
   <button id="close-btn" type="button" aria-label="Close">✕</button>
 
   <h2>Normal Vital Signs by Age Group</h2>
@@ -5331,45 +5333,51 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
   })();
 
   // ===== VITALS POPUP =====
- function showTable() {
-  const el = document.getElementById('vital-signs-table');
-  if (!el) return;
+  let vitalsCloseTimer;
+  let vitalsPreviousFocus;
+  function showTable() {
+    const el = document.getElementById('vital-signs-table');
+    if (!el) return;
+    clearTimeout(vitalsCloseTimer);
+    if (el.style.display !== 'block') vitalsPreviousFocus = document.activeElement;
+    document.body.classList.add('vitals-open');
+    el.style.display = 'block';
+    const pinLayers = [...document.querySelectorAll('.cep-home-pin')].map(pin => Number(getComputedStyle(pin).zIndex) || 0);
+    el.style.zIndex = String(Math.max(15030, ...pinLayers) + 1);
+    if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover();
+    requestAnimationFrame(() => {
+      el.classList.add('open');
+      el.querySelector('#close-btn')?.focus({ preventScroll: true });
+    });
+  }
 
-  document.body.classList.add('vitals-open');
+  function closeTable(restoreFocus = true) {
+    const el = document.getElementById('vital-signs-table');
+    if (!el || el.style.display !== 'block') return;
+    clearTimeout(vitalsCloseTimer);
+    el.classList.remove('open');
+    vitalsCloseTimer = setTimeout(() => {
+      if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) el.hidePopover();
+      el.style.display = 'none';
+      el.style.removeProperty('z-index');
+      document.body.classList.remove('vitals-open');
+      if (restoreFocus && vitalsPreviousFocus?.isConnected) vitalsPreviousFocus.focus({ preventScroll: true });
+    }, 200);
+  }
 
-  el.style.display = 'block';
-  requestAnimationFrame(() => el.classList.add('open'));
-}
-
-function closeTable() {
-  const el = document.getElementById('vital-signs-table');
-  if (!el) return;
-
-  el.classList.remove('open');
-  setTimeout(() => {
-    el.style.display = 'none';
-    document.body.classList.remove('vitals-open');
-  }, 200);
-}
-
-
-  // close button
-  document.getElementById('close-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  document.getElementById('close-btn')?.addEventListener('click', event => {
+    event.stopPropagation();
     closeTable();
   });
-
-  // click outside closes
-  document.addEventListener('click', (e) => {
+  document.addEventListener('click', event => {
     const popup = document.getElementById('vital-signs-table');
-    if (!popup) return;
-    if (popup.style.display !== 'block') return;
-    if (popup.contains(e.target)) return;
-
-    // don't close if clicking the vitals trigger
-    const vitalsTrigger = e.target.closest('.vitals-circle, .circle.vitals');
-    if (vitalsTrigger) return;
-
+    if (!popup || popup.style.display !== 'block' || popup.contains(event.target)) return;
+    if (event.target.closest('.vitals-circle,.circle.vitals,[data-frequent-action="vitals"]')) return;
+    closeTable(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || document.getElementById('vital-signs-table')?.style.display !== 'block') return;
+    event.preventDefault();
     closeTable();
   });
 
@@ -6565,6 +6573,28 @@ function closeTable() {
       });
       setExpanded(name, expanded, false);
     });
+
+    const styleSectionTabs = () => {
+      const palette = window.getCepThemePalette?.() || [];
+      const accents = { Admin: 1, Notes: 0, Home: 2, Prescribing: 3, 'Urgent Care': 4 };
+      for (const [name, section] of sections) {
+        const accent = palette[accents[name] % Math.max(1, palette.length)]?.solid || 'var(--quick-accent,#d3e0df)';
+        for (const [property, value] of Object.entries({
+          'padding-bottom': '8px', 'margin-top': '24px', border: '0', 'box-shadow': 'none'
+        })) section.heading.style.setProperty(property, value, 'important');
+        for (const [property, value] of Object.entries({
+          width: 'max-content', 'min-width': '160px', 'max-width': '100%', padding: '11px 20px',
+          background: 'var(--cep-card-surface,var(--clinical-panel,var(--quick-panel,#fffaf1)))',
+          'background-image': 'none', color: 'var(--theme-ink,#343943)', '-webkit-text-fill-color': 'currentColor',
+          border: '2px solid var(--theme-ink,#343943)', 'border-bottom': '6px solid ' + accent,
+          'border-radius': '15px 15px 3px 3px', 'box-shadow': '5px 5px 0 ' + accent,
+          'font-weight': '600', 'letter-spacing': '.5px'
+        })) section.toggle.style.setProperty(property, value, 'important');
+      }
+      positionForegroundSections();
+    };
+    styleSectionTabs();
+    window.addEventListener('cep-theme-css-ready', styleSectionTabs);
 
     document.addEventListener('pointerdown', event => {
       if (event.target.closest?.('.dashboard-section-foreground,.dashboard-section-toggle')) return;

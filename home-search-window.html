@@ -8,6 +8,15 @@
 <style>
 html[data-cep-search-only="true"] body > :not(#universalSearchPanel):not(script):not(style):not(link):not(.cep-clinical-pin-preview-overlay):not(.cep-search-image-viewer):not(.cep-search-table-zoom):not(.xgpt-image-zoom):not(.cep-search-image-overlay):not(.cep-search-table-overlay):not(#cepNoteLinkPanel):not(#cep-home-pin-status):not(#cep-copy-hover-tip):not([role="dialog"]){visibility:hidden!important;pointer-events:none!important;}
 html[data-cep-search-only="true"] body #universalSearchPanel{visibility:visible!important;position:fixed!important;inset:0!important;z-index:2147483000!important;}
+
+/* Theme-coloured vitals reading row. */
+/* Feed the shared cell painter so selected vitals rows retain their theme fill. */
+#vital-signs-table tbody tr.vitals-row-selected {--cep-cell-body:var(--clinical-accent,var(--page-header-solid,#d3e0df));--cep-cell-heading:var(--clinical-accent,var(--page-header-solid,#d3e0df));}
+
+html:root:root:root:root:root:root:root:root:root:root:root:root body #vital-signs-table tbody tr.vitals-row-selected > td {background:var(--clinical-accent,var(--page-header-solid,#d3e0df))!important;color:var(--clinical-accent-ink,var(--page-header-ink,#302b34))!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;}
+#vital-signs-table tbody tr{cursor:pointer;}
+#vital-signs-table tbody tr:focus-visible{outline:2px solid var(--theme-ink,#302b34);outline-offset:-2px;}
+
 </style>
 <style>
 html:has(body.cep-search-embed),
@@ -215,7 +224,7 @@ header h1 {
 
 .universal-search {
   position: fixed; top: 130px; right: 136px;
-  width: min(430px, calc(100vw - 230px)); z-index: 12000; padding: 14px;
+  width: min(430px, calc(100vw - 230px)); z-index: 14000; padding: 14px;
   border: 1px solid rgba(255,255,255,.72); border-radius: 20px;
   background: #ebebeb; backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -707,6 +716,8 @@ html:root:root body .universal-search-filters[hidden] { display:none !important;
 #vital-signs-table {
   display: none;
   position: fixed;
+  inset: auto;
+  margin: 0;
   top: 50%;
   left: 50%;
 
@@ -771,8 +782,8 @@ html:root:root body .universal-search-filters[hidden] { display:none !important;
 }
 
 #vital-signs-table tbody tr:hover td {
-  background: #d3e0df;
-  color: #000 !important;
+  background:var(--clinical-accent,var(--page-header-solid,#d3e0df));
+  color:var(--clinical-accent-ink,var(--page-header-ink,#302b34))!important;
   font-weight: 600;
   border-color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
@@ -4708,44 +4719,51 @@ html:root body.cep-search-embed #universalSearchPanel{position:fixed!important;i
   })();
 
   // ===== VITALS POPUP =====
- function showTable() {
-  const el = document.getElementById('vital-signs-table');
-  if (!el) return;
+  let vitalsCloseTimer;
+  let vitalsPreviousFocus;
+  function showTable() {
+    const el = document.getElementById('vital-signs-table');
+    if (!el) return;
+    clearTimeout(vitalsCloseTimer);
+    if (el.style.display !== 'block') vitalsPreviousFocus = document.activeElement;
+    document.body.classList.add('vitals-open');
+    el.style.display = 'block';
+    const pinLayers = [...document.querySelectorAll('.cep-home-pin')].map(pin => Number(getComputedStyle(pin).zIndex) || 0);
+    el.style.zIndex = String(Math.max(15030, ...pinLayers) + 1);
+    if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover();
+    requestAnimationFrame(() => {
+      el.classList.add('open');
+      el.querySelector('#close-btn')?.focus({ preventScroll: true });
+    });
+  }
 
-  document.body.classList.add('vitals-open');
+  function closeTable(restoreFocus = true) {
+    const el = document.getElementById('vital-signs-table');
+    if (!el || el.style.display !== 'block') return;
+    clearTimeout(vitalsCloseTimer);
+    el.classList.remove('open');
+    vitalsCloseTimer = setTimeout(() => {
+      if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) el.hidePopover();
+      el.style.display = 'none';
+      el.style.removeProperty('z-index');
+      document.body.classList.remove('vitals-open');
+      if (restoreFocus && vitalsPreviousFocus?.isConnected) vitalsPreviousFocus.focus({ preventScroll: true });
+    }, 200);
+  }
 
-  el.style.display = 'block';
-  requestAnimationFrame(() => el.classList.add('open'));
-}
-
-function closeTable() {
-  const el = document.getElementById('vital-signs-table');
-  if (!el) return;
-
-  el.classList.remove('open');
-  setTimeout(() => {
-    el.style.display = 'none';
-    document.body.classList.remove('vitals-open');
-  }, 200);
-}
-
-  // close button
-  document.getElementById('close-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  document.getElementById('close-btn')?.addEventListener('click', event => {
+    event.stopPropagation();
     closeTable();
   });
-
-  // click outside closes
-  document.addEventListener('click', (e) => {
+  document.addEventListener('click', event => {
     const popup = document.getElementById('vital-signs-table');
-    if (!popup) return;
-    if (popup.style.display !== 'block') return;
-    if (popup.contains(e.target)) return;
-
-    // don't close if clicking the vitals trigger
-    const vitalsTrigger = e.target.closest('.vitals-circle, .circle.vitals');
-    if (vitalsTrigger) return;
-
+    if (!popup || popup.style.display !== 'block' || popup.contains(event.target)) return;
+    if (event.target.closest('.vitals-circle,.circle.vitals,[data-frequent-action="vitals"]')) return;
+    closeTable(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || document.getElementById('vital-signs-table')?.style.display !== 'block') return;
+    event.preventDefault();
     closeTable();
   });
 
@@ -5028,7 +5046,8 @@ function closeTable() {
   }
   panel.querySelectorAll('.time-result-row').forEach((row,i)=>{
     const base=palette[0]?.solid || '#d3e0df',ink=palette[0]?.ink || '#39190f';
-    const color=pair[i]?.solid || (i ? `color-mix(in srgb,${base} 55%,${ink})` : base);
+    const previousIndex=i-1;
+    const color=i===0 ? (palette[2]?.solid || base) : pair[previousIndex]?.solid || (previousIndex ? `color-mix(in srgb,${base} 55%,${ink})` : base);
     row.style.setProperty('--time-glow',color);
   });
 
@@ -5689,7 +5708,7 @@ function closeTable() {
   import * as searchWork from './search-scheduler.js?v=20261102-1';
   window.CEPSearchWork = searchWork;
   import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-  import { matchesSearchMedia, createXgptPhotoStrip, getXgptConceptImages, loadClinicalNotesEntries, renderClinicalSearchPins, enableSearchImageZoom as enableSharedSearchImageZoom, enableSearchTableZoom as enableSharedSearchTableZoom, getCachedXgptConceptDefinition as getSharedXgptConceptDefinition, getCachedXgptConceptMedia as getSharedXgptConceptMedia, getSearchCopyHtml as getSharedSearchCopyHtml, hasStructuredSearchContent as hasSharedStructuredSearchContent, installSearchCardInteractions as installSharedSearchCardInteractions, loadPersistentSearchDocuments, loadXgptEntries as loadSharedXgptEntries, loadXgptConceptMedia as loadSharedXgptConceptMedia, renderReferencedXgptConceptResults as renderSharedReferencedXgptConceptResults, renderSourceSearchCard as renderSharedSourceSearchCard, renderStructuredSearchContent as renderSharedStructuredSearchContent, renderXgptSearchRichContent as renderSharedXgptSearchRichContent, searchReferencedXgptConcepts as searchSharedReferencedXgptConcepts } from './universal-search-overlay.js?v=57';
+  import { matchesSearchMedia, createXgptPhotoStrip, getXgptConceptImages, loadClinicalNotesEntries, renderClinicalSearchPins, enableSearchImageZoom as enableSharedSearchImageZoom, enableSearchTableZoom as enableSharedSearchTableZoom, getCachedXgptConceptDefinition as getSharedXgptConceptDefinition, getCachedXgptConceptMedia as getSharedXgptConceptMedia, getSearchCopyHtml as getSharedSearchCopyHtml, hasStructuredSearchContent as hasSharedStructuredSearchContent, installSearchCardInteractions as installSharedSearchCardInteractions, loadPersistentSearchDocuments, loadXgptEntries as loadSharedXgptEntries, loadXgptConceptMedia as loadSharedXgptConceptMedia, renderReferencedXgptConceptResults as renderSharedReferencedXgptConceptResults, renderSourceSearchCard as renderSharedSourceSearchCard, renderStructuredSearchContent as renderSharedStructuredSearchContent, renderXgptSearchRichContent as renderSharedXgptSearchRichContent, searchReferencedXgptConcepts as searchSharedReferencedXgptConcepts } from './universal-search-overlay.js?v=20261201-copy-notice';
   import {
     getFirestore,
     collection,

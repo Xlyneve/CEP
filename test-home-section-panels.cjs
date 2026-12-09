@@ -2,12 +2,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
+const themes = (process.env.CEP_TEST_THEME || 'notebook-pop').split(',');
 
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    for (const width of [1280, 390]) {
+    for (const theme of themes) for (const width of [1280, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -20,7 +20,9 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
           // Exercise the real section script and theme without Firebase/auth/network work.
           body = body.toString().replace(/<script\b[^>]*>([\s\S]*?)<\/script>/gi,
             (tag, script) => script.includes('// ===== NOTES-FIRST DASHBOARD HIERARCHY') ? tag : '');
-          body = body.replace('</head>', '<script src="page-theme.js"></script><link rel="stylesheet" href="home-card-pins.css"></head>');
+          const source = fs.readFileSync(file, 'utf8');
+          const vitals = source.slice(source.indexOf('// ===== VITALS POPUP ====='), source.indexOf('// ===== EMOJI PICKER ====='));
+          body = body.replace('</head>', '<script src="page-theme.js"></script><link rel="stylesheet" href="home-card-pins.css"></head>').replace('</body>', '<script>' + vitals + '</script></body>');
         }
         const contentType = name.endsWith('.html') ? 'text/html' : name.endsWith('.css') ? 'text/css' : name.endsWith('.js') ? 'text/javascript' : 'application/octet-stream';
         return route.fulfill({ contentType, body });
@@ -40,6 +42,9 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
         const panel = page.locator(`#dashboardSection-${section}`);
         await toggle.click();
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        const tabShape = await toggle.evaluate(element => { const s = getComputedStyle(element); return { radius: s.borderRadius, edge: s.borderBottomWidth }; });
+        assert.equal(tabShape.radius, '15px 15px 3px 3px');
+        assert.equal(tabShape.edge, '6px');
         assert.equal(await panel.evaluate(element => element.matches(':popover-open')), true);
         const spacing = await panel.evaluate(element => { const s = getComputedStyle(element); return { top: s.paddingTop, bottom: s.paddingBottom, left: s.paddingLeft, right: s.paddingRight }; });
         assert.equal(spacing.top, spacing.bottom, 'Cards need equal blur space above and below');
@@ -109,6 +114,37 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
       assert.equal(await page.locator('#universalSearchPanel').evaluate(element => element.hidden), false);
       await page.locator('#universalSearchPanel').evaluate(element => element.hidden = true);
 
+      // Vital Signs uses the browser foreground layer above even very high pin layers.
+      await page.locator('#dashboardSection-urgent-care-toggle').click();
+      await page.locator('#dashboardSection-urgent-care .card[data-frequent-action="vitals"]').click();
+      await page.clock.runFor(250);
+      const vitals = page.locator('#vital-signs-table');
+      assert.equal(await vitals.evaluate(element => element.matches(':popover-open')), true);
+      const vitalsBox = await vitals.boundingBox();
+      const vitalsPoint = { x: vitalsBox.x + vitalsBox.width / 2, y: vitalsBox.y + vitalsBox.height / 2 };
+      await page.evaluate(point => {
+        const pin = document.createElement('section');
+        pin.id = 'vitals-overlapping-pin';
+        pin.className = 'cep-home-pin';
+        pin.style.cssText = 'position:fixed;display:block!important;z-index:2147483646;width:120px;height:90px;background:#ccc;left:' + (point.x - 50) + 'px;top:' + (point.y - 30) + 'px';
+        document.body.append(pin);
+      }, vitalsPoint);
+      assert.equal(await page.evaluate(point => !!document.elementFromPoint(point.x, point.y)?.closest('#vital-signs-table'), vitalsPoint), true);
+      await page.locator('#close-btn').click();
+      await page.clock.runFor(250);
+      assert.equal(await vitals.evaluate(element => element.matches(':popover-open')), false);
+      await page.evaluate(() => showTable());
+      await page.clock.runFor(250);
+      await page.keyboard.press('Escape');
+      await page.clock.runFor(250);
+      assert.equal(await vitals.evaluate(element => element.style.display), 'none');
+      await page.evaluate(() => showTable());
+      await page.clock.runFor(250);
+      await page.mouse.click(2, 2);
+      await page.clock.runFor(250);
+      assert.equal(await vitals.evaluate(element => element.matches(':popover-open')), false);
+      await page.locator('#vitals-overlapping-pin').evaluate(element => element.remove());
+
       // Idle sections retain the existing auto-collapse behavior.
       await page.locator('#dashboardSection-admin-toggle').click();
       await page.locator('#dashboardSection-admin-toggle').focus();
@@ -117,7 +153,7 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
       assert.equal(await page.locator('#dashboardSection-admin').evaluate(element => element.hidden), true);
       assert.equal(await page.evaluate(() => localStorage.getItem('cep-home-card-pin-layout:v1')), storedLayout);
       assert.deepEqual(errors, []);
-      console.log(`${theme} ${width}: foreground layering, outside-click/Escape, minimal popup, focus, pin layout and action links passed`);
+      console.log(`${theme} ${width}: shared tabs, blurred sections, pin layering, Vital Signs foreground and close controls passed`);
       await page.close();
     }
   } finally {
