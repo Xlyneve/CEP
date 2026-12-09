@@ -12,7 +12,7 @@
       used.add(id); return id;
     });
     return {
-      enabled: value?.enabled === true,
+      enabled: criteria.length > 0,
       title: cleanText(value?.title) || 'Antibiotic checklist',
       guidance: cleanText(value?.guidance), criteria, itemIds,
       reviewNotes: cleanText(value?.reviewNotes), sourceUrl: cleanText(value?.sourceUrl),
@@ -50,7 +50,6 @@
     root.innerHTML = `
       <div class="abx-top"><h3 class="abx-title">Antibiotic checklist</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
       <div class="abx-editor" id="abxEditor" hidden>
-        <label class="abx-enable"><input type="checkbox" data-abx-field="enabled"> Use for this template</label>
         <label>Title<input data-abx-field="title" placeholder="Antibiotic checklist"></label>
         <label>Your list — one item per line<textarea data-abx-field="criteria" rows="5"></textarea></label>
         <label>When is your antibiotic rule met?<select data-abx-field="mode"><option value="unset">Choose your rule…</option><option value="count">At least a number of ticks</option><option value="all">All items ticked</option><option value="custom">Specific items / combinations</option></select></label>
@@ -64,7 +63,7 @@
         </details>
         <p class="hint">Use Save / Update to keep this list and rule in this template.</p>
       </div>
-      <p class="abx-empty hint">Add a list for this template using Edit list / rule.</p>
+      <p class="abx-empty hint">This list is empty. Add items using Edit list / rule.</p>
       <div class="abx-assessment" hidden><div class="abx-criteria"></div>
         <p class="abx-status" role="status" aria-live="polite"></p>
         <p class="abx-rule-summary hint"></p>
@@ -74,7 +73,7 @@
     const find = selector => root.querySelector(selector);
     const field = name => find(`[data-abx-field="${name}"]`);
     const getDefinition = () => normalise({
-      enabled: field('enabled').checked, title: field('title').value,
+      enabled: items.length > 0, title: field('title').value,
       criteria: items.map(item => item.text), itemIds: items.map(item => item.id),
       guidance: field('guidance').value, reviewNotes: field('reviewNotes').value, sourceUrl: field('sourceUrl').value,
       rule: { mode: field('mode').value, minimum: Number(field('minimum').value), groups }
@@ -138,7 +137,6 @@
     function setDefinition(value) {
       const definition = normalise(value); ticks = new Set();
       items = definition.criteria.map((text, index) => ({ id: definition.itemIds[index], text })); groups = definition.rule.groups;
-      field('enabled').checked = definition.enabled;
       for (const name of ['title', 'guidance', 'reviewNotes', 'sourceUrl']) field(name).value = definition[name];
       field('criteria').value = definition.criteria.join('\n'); field('mode').value = definition.rule.mode; field('minimum').value = definition.rule.minimum;
       renderGroups(); renderAssessment();
@@ -193,7 +191,7 @@
       root.querySelector('.abx-choose').hidden = !!activeId;
       panel.hidden = !activeId;
     }
-    function showPresentation(id, openEditor = false) {
+    function showPresentation(id, openEditor = false, revealEmpty = false) {
       rememberCurrent(); activeId = id || null; controller = null; panel.replaceChildren();
       const entry = presentations.find(candidate => candidate.id === activeId);
       if (entry) {
@@ -208,11 +206,11 @@
           onDefinitionChange();
         });
         panel.querySelector('.abx-editor').appendChild(remove);
-        if (openEditor) panel.querySelector('.abx-configure').click();
+        if (openEditor || (revealEmpty && !entry.checklist.criteria.length)) panel.querySelector('.abx-configure').click();
       }
       renderPicker();
     }
-    select.addEventListener('change', () => showPresentation(select.value));
+    select.addEventListener('change', () => showPresentation(select.value, false, true));
     root.querySelector('.abx-add-presentation').addEventListener('click', () => {
       rememberCurrent();
       let number = presentations.length + 1;

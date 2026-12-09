@@ -44,8 +44,15 @@ window.__abxTest={seed(templates){window.__store={templates:structuredClone(temp
       await page.evaluate(() => window.__abxTest.seed([
         {id:'a',title:'AOM',category:'viral',prompts:{antibioticChecklist:{enabled:true,title:'AOM criteria',criteria:['First criterion','Second criterion','Third criterion']}}},
         {id:'b',title:'Other condition',category:'viral',prompts:{antibioticChecklist:{enabled:true,title:'Different criteria',criteria:['Other item'],rule:{mode:'count',minimum:1}}}},
-        {id:'legacy',title:'Legacy template',category:'viral',prompts:{}}
+        {id:'legacy',title:'Legacy template',category:'viral',prompts:{}},
+        {id:'hidden-list',title:'Hidden list case',category:'viral',prompts:{antibioticChecklist:{version:2,presentations:[{id:'hidden-items',checklist:{enabled:false,title:'Saved items',criteria:['Saved criterion'],rule:{mode:'count',minimum:1}}},{id:'empty-list',checklist:{enabled:true,title:'Empty presentation',criteria:[]}}]}}}
       ]));
+      await page.evaluate(() => window.__abxTest.switch('hidden-list'));
+      const restored=page.locator('#antibioticDecisionChecklist');
+      await restored.locator('.abx-presentation-picker select').selectOption('hidden-items');
+      assert(await restored.locator('.abx-criterion').first().isVisible(),'Saved criteria must display even when an old enabled flag is false');
+      await restored.locator('.abx-presentation-picker select').selectOption('empty-list');
+      assert(await restored.locator('.abx-editor').isVisible(),'Selecting an empty list should open its editor');
       await page.evaluate(() => window.__abxTest.switch('a'));
       const root=page.locator('#antibioticDecisionChecklist');
       const tick=index=>root.locator('.abx-criterion input').nth(index);
