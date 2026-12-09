@@ -4705,7 +4705,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         .concat(incoming);
       searchIndex = [...dynamicSearchEntries];
       renderFilters();
-      if (input.value.trim()) runSearch();
+      if (input.value.trim()) { clearTimeout(timer); timer=setTimeout(runSearch,100); }
     };
     function addHighlightedText(parent, text, terms) {
       const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -7005,15 +7005,16 @@ const firebaseConfig = {
           record: { id: note.id, data }
         };
       });
-      window.addUniversalSearchPages?.(
-        entries.length ? entries : [{ file: source.file, title: source.title, text: '' }]
-      );
-      return true;
+      return { success:true, entries:entries.length ? entries : [{file:source.file,title:source.title,text:''}] };
     } catch (error) {
       console.warn(`Universal search could not load ${source.collection}.`, error);
-      return false;
+      return {success:false,entries:[]};
     }
-  }));
+  })).then(batches => {
+    const entries=batches.flatMap(batch=>batch.entries);
+    if(entries.length)window.addUniversalSearchPages?.(entries);
+    return batches.map(batch=>batch.success);
+  });
   window.cepUniversalLazyLoaders.push(loadSavedSearchNotes);
   window.refreshCepHomeSearch = async () => {
     // Finish any initial loads before replacing them, so older responses cannot
