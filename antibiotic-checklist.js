@@ -1,141 +1,164 @@
-/* Definitions belong to templates; assessment responses stay in this encounter only. */
+/* Checklist definitions and rules belong to templates; ticks belong to this encounter. */
 (() => {
+  const cleanText = value => typeof value === 'string' ? value.trim() : '';
+  const newId = () => globalThis.crypto?.randomUUID?.() || `item-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const parseList = value => value.split(/\r?\n/).map(line => line.replace(/^\s*(?:\d+[.)]\s+|[-*•]\s+)/, '').trim()).filter(Boolean);
+  function normalise(value) {
+    const criteria = Array.isArray(value?.criteria) ? value.criteria.map(cleanText).filter(Boolean) : [];
+    const used = new Set();
+    const itemIds = criteria.map((_, index) => {
+      let id = cleanText(value?.itemIds?.[index]);
+      if (!id || used.has(id)) id = newId();
+      used.add(id); return id;
+    });
+    return {
+      enabled: value?.enabled === true,
+      title: cleanText(value?.title) || 'Antibiotic checklist',
+      guidance: cleanText(value?.guidance), criteria, itemIds,
+      reviewNotes: cleanText(value?.reviewNotes), sourceUrl: cleanText(value?.sourceUrl),
+      rule: {
+        mode: ['count', 'all', 'custom'].includes(value?.rule?.mode) ? value.rule.mode : 'unset',
+        minimum: value?.rule?.minimum == null ? 1 : Number.isInteger(value.rule.minimum) ? value.rule.minimum : 0,
+        groups: Array.isArray(value?.rule?.groups) ? value.rule.groups.map(group => Array.isArray(group) ? [...new Set(group.map(cleanText))] : []) : []
+      }
+    };
+  }
+  function evaluate(definition, ticks) {
+    const { criteria, itemIds, rule } = definition;
+    if (!criteria.length || !definition.enabled || rule.mode === 'unset') return { valid: false, met: false };
+    if (rule.mode === 'count') {
+      const valid = Number.isInteger(rule.minimum) && rule.minimum >= 1 && rule.minimum <= criteria.length;
+      return { valid, met: valid && itemIds.filter(id => ticks.has(id)).length >= rule.minimum };
+    }
+    if (rule.mode === 'all') return { valid: true, met: itemIds.every(id => ticks.has(id)) };
+    const valid = rule.groups.length > 0 && rule.groups.every(group => group.length > 0 && group.every(id => itemIds.includes(id)));
+    return { valid, met: valid && rule.groups.some(group => group.every(id => ticks.has(id))) };
+  }
   const AOM_EXAMPLE = {
-    enabled: true,
-    title: 'AOM — antibiotic considerations',
+    enabled: true, title: 'AOM — antibiotic checklist',
     guidance: 'For uncomplicated AOM without discharge, offer regular analgesia as needed and reassess over 24–48 hours. Most cases resolve without antibiotics. Assess severity and risk factors at presentation; do not delay escalation for a systemically unwell child or suspected complication.',
-    criteria: [
-      'Age under 6 months',
-      'Age under 2 years with bilateral or severe infection',
-      'Tympanic membrane perforation or otorrhoea',
-      'Systemic symptoms, e.g. fever — assess overall severity',
-      'No improvement within 48 hours (review criterion)',
-      'Recurrent AOM: 3 or more episodes in 6 months, or 4 or more in 12 months'
-    ],
+    criteria: ['Age under 6 months', 'Age under 2 years with bilateral or severe infection', 'Tympanic membrane perforation or otorrhoea', 'Systemic symptoms, e.g. fever — assess overall severity', 'No improvement within 48 hours (review criterion)', 'Recurrent AOM: 3 or more episodes in 6 months, or 4 or more in 12 months'],
     reviewNotes: 'Review access to follow-up, including household circumstances and barriers to returning. Confirm local guidance when deciding whether immediate treatment or a delayed prescription is appropriate. Discharge/perforation needs its own assessment; this list is not limited to AOM without discharge.',
     sourceUrl: 'https://bpac.org.nz/antibiotics/guide.aspx'
   };
-  const cleanText = value => typeof value === 'string' ? value.trim() : '';
-  const normalise = value => ({
-    enabled: value?.enabled === true,
-    title: cleanText(value?.title) || 'Antibiotic decision checklist',
-    guidance: cleanText(value?.guidance),
-    criteria: Array.isArray(value?.criteria) ? value.criteria.map(cleanText).filter(Boolean) : [],
-    reviewNotes: cleanText(value?.reviewNotes),
-    sourceUrl: cleanText(value?.sourceUrl)
-  });
   function safeUrl(value) {
     try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.href : ''; }
     catch { return ''; }
   }
   function mount(root, { onDefinitionChange = () => {} } = {}) {
-    let templateId;
-    let responses = [];
+    let templateId, items = [], groups = [], ticks = new Set();
     root.innerHTML = `
-      <div class="abx-top"><h3>Antibiotic decision checklist</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Configure for this template</button></div>
+      <div class="abx-top"><h3 class="abx-title">Antibiotic checklist</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
       <div class="abx-editor" id="abxEditor" hidden>
-        <p class="hint">Saved with this template using Save / Update. Patient answers are never saved as template defaults.</p>
-        <label class="abx-enable"><input type="checkbox" data-abx-field="enabled"> Use an antibiotic checklist for this template</label>
-        <label>Checklist title<input data-abx-field="title" placeholder="e.g. AOM — antibiotic considerations"></label>
-        <label>Initial / supportive-care guidance<textarea data-abx-field="guidance" rows="3"></textarea></label>
-        <label>Criteria — one per line<textarea data-abx-field="criteria" rows="6" placeholder="Add the criteria for this condition"></textarea></label>
-        <label>Review / follow-up considerations<textarea data-abx-field="reviewNotes" rows="3"></textarea></label>
-        <label>Guideline source link<input data-abx-field="sourceUrl" type="url" placeholder="https://..."></label>
-        <button type="button" class="glass-btn abx-example">Use AOM example</button>
+        <label class="abx-enable"><input type="checkbox" data-abx-field="enabled"> Use for this template</label>
+        <label>Title<input data-abx-field="title" placeholder="Antibiotic checklist"></label>
+        <label>Your list — one item per line<textarea data-abx-field="criteria" rows="5"></textarea></label>
+        <label>When is your antibiotic rule met?<select data-abx-field="mode"><option value="unset">Choose your rule…</option><option value="count">At least a number of ticks</option><option value="all">All items ticked</option><option value="custom">Specific items / combinations</option></select></label>
+        <label class="abx-count">Number of ticks needed<input data-abx-field="minimum" type="number" min="1" step="1" value="1"></label>
+        <div class="abx-custom" hidden><p class="hint">Each option is an alternative (OR). Within an option, all chosen items must be ticked together (AND). For one item alone, choose only that item.</p><div class="abx-groups"></div><button type="button" class="glass-btn abx-add-group">+ Add alternative</button></div>
+        <details class="abx-extra"><summary>Optional notes / source</summary>
+          <label>Guidance<textarea data-abx-field="guidance" rows="2"></textarea></label>
+          <label>Follow-up notes<textarea data-abx-field="reviewNotes" rows="2"></textarea></label>
+          <label>Source link<input data-abx-field="sourceUrl" type="url" placeholder="https://..."></label>
+          <button type="button" class="glass-btn abx-example">Use AOM example</button>
+        </details>
+        <p class="hint">Use Save / Update to keep this list and rule in this template.</p>
       </div>
-      <p class="abx-empty hint">No antibiotic checklist configured for this template.</p>
-      <div class="abx-assessment" hidden>
-        <h4 class="abx-title"></h4><p class="abx-guidance"></p>
-        <p class="hint">Mark each criterion present, absent, or leave it not assessed. This records findings, not an antibiotic recommendation.</p>
-        <div class="abx-criteria"></div>
-        <p class="abx-review"></p><a class="abx-source" target="_blank" rel="noopener noreferrer">Open guideline source ↗</a>
+      <p class="abx-empty hint">Add a list for this template using Edit list / rule.</p>
+      <div class="abx-assessment" hidden><div class="abx-criteria"></div>
         <p class="abx-status" role="status" aria-live="polite"></p>
-        <button type="button" class="glass-btn abx-reset">Reset patient answers</button>
+        <p class="abx-rule-summary hint"></p>
+        <details class="abx-notes"><summary>Notes / source</summary><p class="abx-guidance"></p><p class="abx-review"></p><a class="abx-source" target="_blank" rel="noopener noreferrer">Open source ↗</a></details>
+        <button type="button" class="glass-btn abx-reset">Untick all</button>
       </div>`;
     const find = selector => root.querySelector(selector);
     const field = name => find(`[data-abx-field="${name}"]`);
     const getDefinition = () => normalise({
-      enabled: field('enabled').checked,
-      title: field('title').value,
-      guidance: field('guidance').value,
-      criteria: field('criteria').value.split(/\r?\n/).map(line => line.replace(/^\s*(?:\d+[.)]\s+|[-*•]\s+)/, '')),
-      reviewNotes: field('reviewNotes').value,
-      sourceUrl: field('sourceUrl').value
+      enabled: field('enabled').checked, title: field('title').value,
+      criteria: items.map(item => item.text), itemIds: items.map(item => item.id),
+      guidance: field('guidance').value, reviewNotes: field('reviewNotes').value, sourceUrl: field('sourceUrl').value,
+      rule: { mode: field('mode').value, minimum: Number(field('minimum').value), groups }
     });
     function updateStatus() {
-      const present = responses.filter(value => value === 'present').length;
-      const unknown = responses.filter(value => value === 'unknown').length;
-      const status = find('.abx-status');
-      if (!responses.length) status.textContent = 'Add criteria before assessing this checklist.';
-      else if (unknown) status.textContent = `${present} present · ${unknown} not assessed. Complete the remaining assessment and review the guidance.`;
-      else if (present) status.textContent = `${present} of ${responses.length} criteria present. Review the matched findings and guideline before deciding on antibiotics.`;
-      else status.textContent = 'No listed criteria marked present. This alone does not rule out a need for treatment or escalation; review severity, diagnosis and follow-up.';
-      status.classList.toggle('has-matches', present > 0);
+      const definition = getDefinition(), result = evaluate(definition, ticks), status = find('.abx-status');
+      status.textContent = !result.valid ? 'Set your rule in Edit list / rule.' : result.met ? 'Your antibiotic rule is met.' : 'Your antibiotic rule is not met yet.';
+      status.classList.toggle('has-matches', result.met);
+      status.dataset.met = String(result.met);
+      const { rule } = definition;
+      find('.abx-rule-summary').textContent = !result.valid ? 'No prescribing decision is inferred.' : rule.mode === 'count' ? `Your rule: at least ${rule.minimum} tick${rule.minimum === 1 ? '' : 's'}.` : rule.mode === 'all' ? 'Your rule: all items.' : 'Your rule: ' + rule.groups.map(group => { const numbers = group.map(id => definition.itemIds.indexOf(id) + 1).join(' + '); return group.length > 1 ? '(' + numbers + ')' : numbers; }).join(' OR ');
     }
-    function renderAssessment(reset = false) {
+    function renderGroups() {
+      find('.abx-count').hidden = field('mode').value !== 'count';
+      find('.abx-custom').hidden = field('mode').value !== 'custom';
+      const container = find('.abx-groups'); container.replaceChildren();
+      groups.forEach((group, index) => {
+        const box = document.createElement('fieldset'); box.className = 'abx-group';
+        const legend = document.createElement('legend'); legend.textContent = `Option ${index + 1}`; box.appendChild(legend);
+        items.forEach((item, itemIndex) => {
+          const label = document.createElement('label'), checkbox = document.createElement('input'), text = document.createElement('span');
+          checkbox.type = 'checkbox'; checkbox.checked = group.includes(item.id); checkbox.dataset.itemId = item.id;
+          text.textContent = `${itemIndex + 1}. ${item.text}`;
+          checkbox.addEventListener('change', () => {
+            groups[index] = checkbox.checked ? [...group, item.id] : group.filter(id => id !== item.id);
+            renderGroups(); updateStatus(); onDefinitionChange();
+          });
+          label.append(checkbox, text); box.appendChild(label);
+        });
+        if (group.some(id => !items.some(item => item.id === id))) {
+          const warning = document.createElement('p'); warning.className = 'hint'; warning.textContent = 'An item in this option was changed or removed. Remove this option and choose its items again.'; box.appendChild(warning);
+        }
+        const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'glass-btn abx-remove-group'; remove.textContent = 'Remove option';
+        remove.addEventListener('click', () => { groups.splice(index, 1); renderGroups(); updateStatus(); onDefinitionChange(); });
+        box.appendChild(remove); container.appendChild(box);
+      });
+    }
+    function renderAssessment() {
       const definition = getDefinition();
-      if (reset || responses.length !== definition.criteria.length) responses = definition.criteria.map(() => 'unknown');
       find('.abx-assessment').hidden = !definition.enabled;
       find('.abx-empty').hidden = definition.enabled;
       find('.abx-title').textContent = definition.title;
       find('.abx-guidance').textContent = definition.guidance;
-      find('.abx-guidance').hidden = !definition.guidance;
       find('.abx-review').textContent = definition.reviewNotes;
-      find('.abx-review').hidden = !definition.reviewNotes;
       const source = find('.abx-source'), url = safeUrl(definition.sourceUrl);
-      source.hidden = !url;
-      source.removeAttribute('href');
-      if (url) source.href = url;
-      const criteria = find('.abx-criteria');
-      criteria.replaceChildren();
-      definition.criteria.forEach((text, index) => {
-        const row = document.createElement('label');
-        row.className = 'abx-criterion';
-        const label = document.createElement('span');
-        label.textContent = text;
-        const select = document.createElement('select');
-        for (const [value, name] of [['unknown', 'Not assessed'], ['present', 'Present'], ['absent', 'Absent']]) {
-          const option = document.createElement('option'); option.value = value; option.textContent = name; select.appendChild(option);
-        }
-        select.value = responses[index];
-        row.dataset.response = responses[index];
-        select.addEventListener('change', () => {
-          responses[index] = select.value; row.dataset.response = select.value; updateStatus();
+      source.hidden = !url; source.removeAttribute('href'); if (url) source.href = url;
+      find('.abx-notes').hidden = !definition.guidance && !definition.reviewNotes && !url;
+      const criteria = find('.abx-criteria'); criteria.replaceChildren();
+      items.forEach((item, index) => {
+        const row = document.createElement('label'), checkbox = document.createElement('input'), text = document.createElement('span');
+        row.className = 'abx-criterion'; checkbox.type = 'checkbox'; checkbox.checked = ticks.has(item.id);
+        text.textContent = `${index + 1}. ${item.text}`; row.dataset.checked = String(checkbox.checked);
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) ticks.add(item.id); else ticks.delete(item.id);
+          row.dataset.checked = String(checkbox.checked); updateStatus();
         });
-        row.append(label, select); criteria.appendChild(row);
+        row.append(checkbox, text); criteria.appendChild(row);
       });
       updateStatus();
     }
     function setDefinition(value) {
-      const definition = normalise(value);
+      const definition = normalise(value); ticks = new Set();
+      items = definition.criteria.map((text, index) => ({ id: definition.itemIds[index], text })); groups = definition.rule.groups;
       field('enabled').checked = definition.enabled;
       for (const name of ['title', 'guidance', 'reviewNotes', 'sourceUrl']) field(name).value = definition[name];
-      field('criteria').value = definition.criteria.join('\n');
-      renderAssessment(true);
+      field('criteria').value = definition.criteria.join('\n'); field('mode').value = definition.rule.mode; field('minimum').value = definition.rule.minimum;
+      renderGroups(); renderAssessment();
     }
-    find('.abx-configure').addEventListener('click', event => {
-      const editor = find('.abx-editor'); editor.hidden = !editor.hidden;
-      event.currentTarget.setAttribute('aria-expanded', String(!editor.hidden));
-    });
+    find('.abx-configure').addEventListener('click', event => { const editor = find('.abx-editor'); editor.hidden = !editor.hidden; event.currentTarget.setAttribute('aria-expanded', String(!editor.hidden)); });
     find('.abx-editor').addEventListener('input', event => {
-      const name = event.target.dataset.abxField;
-      if (!name) return;
-      renderAssessment(name === 'criteria' || name === 'enabled');
-      onDefinitionChange();
-    });
-    find('.abx-example').addEventListener('click', () => { setDefinition(AOM_EXAMPLE); onDefinitionChange(); });
-    find('.abx-reset').addEventListener('click', () => renderAssessment(true));
-    setDefinition(null);
-    return {
-      getDefinition,
-      setTemplate(id, definition, force = false) {
-        if (id === templateId && !force) return;
-        templateId = id;
-        setDefinition(definition);
-        find('.abx-editor').hidden = true;
-        find('.abx-configure').setAttribute('aria-expanded', 'false');
+      const name = event.target.dataset.abxField; if (!name) return;
+      if (name === 'criteria') {
+        // Match by text rather than position: reordering a list must not change a saved rule.
+        const available = [...items];
+        items = parseList(field('criteria').value).map(text => { const index = available.findIndex(item => item.text === text); return index < 0 ? { id: newId(), text } : available.splice(index, 1)[0]; });
+        ticks = new Set([...ticks].filter(id => items.some(item => item.id === id)));
       }
-    };
+      renderGroups(); renderAssessment(); onDefinitionChange();
+    });
+    find('.abx-add-group').addEventListener('click', () => { groups.push([]); renderGroups(); updateStatus(); onDefinitionChange(); });
+    find('.abx-example').addEventListener('click', () => { setDefinition(AOM_EXAMPLE); onDefinitionChange(); });
+    find('.abx-reset').addEventListener('click', () => { ticks.clear(); renderAssessment(); });
+    setDefinition(null);
+    return { getDefinition, setTemplate(id, definition, force = false) { if (id === templateId && !force) return; templateId = id; setDefinition(definition); find('.abx-editor').hidden = true; find('.abx-configure').setAttribute('aria-expanded', 'false'); } };
   }
-  window.CEPAntibioticChecklist = { mount };
+  window.CEPAntibioticChecklist = { mount, evaluate, normalise };
 })();
