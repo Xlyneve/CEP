@@ -3869,6 +3869,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 #quickCalc #qcMedicationGuidance :is(.qc-note,.qc-sub) {font-size:11px!important;line-height:1.5;margin-top:6px;}
 #quickCalc #qcMedicationGuidance [hidden],#quickCalc #qcMedicationGuidance[hidden],#quickCalc #qcDoseCaption[hidden] {display:none!important;}
 </style>
+<link rel="stylesheet" href="home-section-panels.css?v=1">
 </head>
 
 <body>
@@ -6453,25 +6454,78 @@ function closeTable() {
     })();
     const sectionAutoCollapseMs = 10000;
     const sectionCollapseTimers = new Map();
+    let foregroundOrder = [];
+    let foregroundPositionFrame = 0;
+
+    const positionSection = section => {
+      const margin = 12;
+      const heading = section.heading.getBoundingClientRect();
+      const width = Math.min(document.documentElement.clientWidth - margin * 2,
+        Math.max(240, main.clientWidth - (parseFloat(getComputedStyle(section.group).marginRight) || 0)));
+      const viewportHeight = Math.min(innerHeight, window.visualViewport?.height || innerHeight);
+      const top = Math.max(margin, Math.min(heading.bottom + 8, viewportHeight - margin - Math.min(200, viewportHeight - margin * 2)));
+      const left = Math.max(margin, Math.min(heading.left, document.documentElement.clientWidth - width - margin));
+      section.group.style.setProperty('--dashboard-panel-left', left + 'px');
+      section.group.style.setProperty('--dashboard-panel-top', top + 'px');
+      section.group.style.setProperty('--dashboard-panel-width', width + 'px');
+      section.group.style.setProperty('--dashboard-panel-height', Math.max(80, viewportHeight - top - margin) + 'px');
+      // Fallback for browsers without top-layer popovers.
+      const pinLayers = [...document.querySelectorAll('.cep-home-pin')].map(pin => Number(getComputedStyle(pin).zIndex) || 0);
+      section.group.style.zIndex = String(Math.max(15020, ...pinLayers) + 1);
+    };
+    const positionForegroundSections = () => {
+      cancelAnimationFrame(foregroundPositionFrame);
+      foregroundPositionFrame = requestAnimationFrame(() => {
+        for (const name of foregroundOrder) positionSection(sections.get(name));
+      });
+    };
+    window.addEventListener('resize', positionForegroundSections, { passive: true });
+    window.addEventListener('scroll', positionForegroundSections, { passive: true });
+    window.visualViewport?.addEventListener('resize', positionForegroundSections, { passive: true });
+
+    const scheduleSectionCollapse = name => {
+      clearTimeout(sectionCollapseTimers.get(name));
+      sectionCollapseTimers.set(name, setTimeout(() => {
+        const section = sections.get(name);
+        sectionCollapseTimers.delete(name);
+        if (!section || section.group.hidden) return;
+        if (section.group.matches(':hover') || section.group.contains(document.activeElement)) {
+          scheduleSectionCollapse(name);
+          return;
+        }
+        setExpanded(name, false);
+      }, sectionAutoCollapseMs));
+    };
+
 
     const setExpanded = (name, expanded, save = true) => {
       const section = sections.get(name);
       if (!section) return;
       clearTimeout(sectionCollapseTimers.get(name));
       sectionCollapseTimers.delete(name);
-      section.group.hidden = !expanded;
+      foregroundOrder = foregroundOrder.filter(item => item !== name);
+      if (expanded) {
+        section.group.hidden = false;
+        section.group.classList.add('dashboard-section-foreground');
+        positionSection(section);
+        if (typeof section.group.showPopover === 'function' && !section.group.matches(':popover-open')) {
+          section.group.showPopover();
+        }
+        foregroundOrder.push(name);
+      } else {
+        if (typeof section.group.hidePopover === 'function' && section.group.matches(':popover-open')) {
+          section.group.hidePopover();
+        }
+        section.group.classList.remove('dashboard-section-foreground');
+        section.group.hidden = true;
+        section.group.style.removeProperty('z-index');
+      }
       section.toggle.setAttribute('aria-expanded', String(expanded));
       if (save) {
         savedState[name] = expanded;
         try { localStorage.setItem(sectionStateKey, JSON.stringify(savedState)); } catch {}
       }
-      if (expanded) {
-        const timer = setTimeout(() => {
-          sectionCollapseTimers.delete(name);
-          setExpanded(name, false);
-        }, sectionAutoCollapseMs);
-        sectionCollapseTimers.set(name, timer);
-      }
+      if (expanded) scheduleSectionCollapse(name);
     };
 
     order.forEach(name => {
@@ -6488,13 +6542,59 @@ function closeTable() {
       );
       section.heading.replaceChildren(toggle);
       section.toggle = toggle;
+      const sectionId = 'dashboardSection-' + name.toLowerCase().replace(/\s+/g, '-');
+      section.group.id = sectionId;
+      toggle.id = sectionId + '-toggle';
+      toggle.setAttribute('aria-controls', sectionId);
+      section.group.classList.add('dashboard-section-panel');
+      section.group.setAttribute('role', 'region');
+      section.group.setAttribute('aria-labelledby', toggle.id);
+      if (typeof section.group.showPopover === 'function') section.group.setAttribute('popover', 'manual');
+      const tools = document.createElement('div');
+      tools.className = 'dashboard-section-panel-tools';
+      const label = document.createElement('strong');
+      label.textContent = sectionLabels[name] || name;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'dashboard-section-close';
+      close.textContent = 'Close ×';
+      close.setAttribute('aria-label', 'Close ' + (sectionLabels[name] || name) + ' section');
+      for (const [property, value] of Object.entries({width:'auto',padding:'6px 10px','min-height':'44px','font-size':'12px','box-shadow':'none'})) {
+        close.style.setProperty(property, value, 'important');
+      }
+      close.addEventListener('click', () => {
+        setExpanded(name, false);
+        toggle.focus({ preventScroll: true });
+      });
+      tools.append(label, close);
+      section.group.prepend(tools);
+      section.group.addEventListener('click', event => {
+        if (event.target.closest('.card[href],.card[data-frequent-action],#emojiSearchIcon')) setExpanded(name, false);
+      });
+
       toggle.addEventListener('click', () => {
         setExpanded(name, toggle.getAttribute('aria-expanded') !== 'true');
       });
       setExpanded(name, expanded, false);
     });
 
+    document.addEventListener('pointerdown', event => {
+      if (event.target.closest?.('.dashboard-section-foreground,.dashboard-section-toggle')) return;
+      for (const name of [...foregroundOrder]) setExpanded(name, false);
+    }, { capture: true });
+
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.target.closest?.('dialog,[role="dialog"],#universalSearchPanel,.cep-global-search-panel')) return;
+      const name = foregroundOrder[foregroundOrder.length - 1];
+      if (!name) return;
+      event.preventDefault();
+      setExpanded(name, false);
+      sections.get(name).toggle.focus({ preventScroll: true });
+    });
+
     const runAction = action => {
+      for (const name of [...foregroundOrder]) setExpanded(name, false);
       if (action === 'search') {
         const panel = document.getElementById('universalSearchPanel');
         const input = document.getElementById('universalSearchInput');
