@@ -2806,6 +2806,8 @@ select option {
     </div>
   </div>
 
+  <section id="antibioticDecisionChecklist" class="abx-checklist" aria-label="Template antibiotic checklist"></section>
+
   <div class="quick-dose-row">
     <button type="button" class="quick-dose-btn" data-med="amoxClav" data-type="bites">
       Amox-clav bites
@@ -3085,6 +3087,7 @@ select option {
 </div>
 
   <script src="calculator.js?v=20"></script>
+<script src="antibiotic-checklist.js?v=20261209-1"></script>
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -3246,6 +3249,8 @@ function markTemplateDirty() {
   hasUnsavedTemplateEdits = true;
 }
 
+const antibioticChecklist = window.CEPAntibioticChecklist.mount(document.getElementById('antibioticDecisionChecklist'), { onDefinitionChange: markTemplateDirty });
+
 function setupTemplateDirtyTracking() {
   const selectors = [
     'input',
@@ -3255,6 +3260,7 @@ function setupTemplateDirtyTracking() {
   ];
 
   document.querySelectorAll(selectors.join(',')).forEach(el => {
+    if (el.closest('#antibioticDecisionChecklist')) return;
     el.addEventListener('input', markTemplateDirty);
     el.addEventListener('change', markTemplateDirty);
   });
@@ -4485,6 +4491,7 @@ function renderPatientLinks(links = []) {
 
 function collectPromptFields() {
   return {
+    antibioticChecklist: antibioticChecklist.getDefinition(),
     startTime: getField('startTime')?.value.trim() || '',
     endTime: getField('endTime')?.value.trim() || '',
     patientDemo: getField('patientDemo')?.value.trim() || '',
@@ -4614,6 +4621,7 @@ function clearForm() {
 function fillTemplatePrompts() {
   const template = getActiveTemplate();
   if (!template) return;
+  antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist, true);
 
   if (getField('startTime')) getField('startTime').value = template.prompts?.startTime || '';
   if (getField('endTime')) getField('endTime').value = template.prompts?.endTime || '';
@@ -4917,6 +4925,7 @@ function formatTemplateDescHtml(value) {
 function syncHero() {
   const template = getActiveTemplate();
   if (!template) return;
+  antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist);
 
   if (activeTemplateTitle) activeTemplateTitle.textContent = template.title;
 
@@ -6414,6 +6423,7 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 
 </style>
 <link rel="stylesheet" href="rncnp-theme.css?v=20261209-8">
+<link rel="stylesheet" href="antibiotic-checklist.css?v=20261209-1">
 <script src="template-sidebar.js?v=20261004-1"></script>
 </body>
 </html>
