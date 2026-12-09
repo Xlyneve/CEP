@@ -3880,6 +3880,16 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
  }
 }
 </style>
+
+<style id="cep-mobile-frequent-circles">
+@media(max-width:768px){
+ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body .dashboard-frequent-circles .circle:not(#cep-mobile-circle-0):not(#cep-mobile-circle-1):not(#cep-mobile-circle-2):not(#cep-mobile-circle-3):not(#cep-mobile-circle-4):not(#cep-mobile-circle-5):not(#cep-mobile-circle-6):not(#cep-mobile-circle-7){
+  box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;
+  height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:1 / 1!important;
+  border-radius:50%!important;align-self:start!important;justify-self:stretch!important;
+ }
+}
+</style>
 </head>
 
 <body>
@@ -6420,7 +6430,22 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 
     // Search belongs to Frequently Used: follow its peers, not the compact header orb.
     let frequentSearchFrame;
+    const mobileFrequentShapes=new WeakMap();
+    function keepMobileFrequentCircles(){
+      const mobile=matchMedia('(max-width:768px)').matches;
+      const shape={width:'100%','min-width':'0','max-width':'100%',height:'auto','min-height':'0','max-height':'none','aspect-ratio':'1 / 1','border-radius':'50%'};
+      frequentCircles.querySelectorAll('.circle').forEach(control=>{
+        if(mobile){
+          if(!mobileFrequentShapes.has(control))mobileFrequentShapes.set(control,Object.keys(shape).map(name=>[name,control.style.getPropertyValue(name),control.style.getPropertyPriority(name)]));
+          for(const [name,value] of Object.entries(shape))control.style.setProperty(name,value,'important');
+        }else if(mobileFrequentShapes.has(control)){
+          for(const [name,value,priority] of mobileFrequentShapes.get(control)){if(value)control.style.setProperty(name,value,priority);else control.style.removeProperty(name);}
+          mobileFrequentShapes.delete(control);
+        }
+      });
+    }
     function matchFrequentSearchShape() {
+      keepMobileFrequentCircles();
       const peer=frequentCircles.querySelector('.circle:not(.home-search-icon)');
       if(!peer)return;
       const material=getComputedStyle(peer);
