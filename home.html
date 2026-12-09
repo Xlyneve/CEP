@@ -3872,6 +3872,14 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 #quickCalc #qcMedicationGuidance [hidden],#quickCalc #qcMedicationGuidance[hidden],#quickCalc #qcDoseCaption[hidden] {display:none!important;}
 </style>
 <link rel="stylesheet" href="home-section-panels.css?v=1">
+
+<style id="cep-mobile-centred-section-tabs">
+@media(max-width:760px){
+ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root body .main-content > h2.dashboard-section-heading {
+  display:flex!important;justify-content:center!important;
+ }
+}
+</style>
 </head>
 
 <body>
@@ -6574,13 +6582,14 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
       setExpanded(name, expanded, false);
     });
 
+    const sectionTabsMobile = matchMedia('(max-width: 760px)');
     const styleSectionTabs = () => {
       const palette = window.getCepThemePalette?.() || [];
       const accents = { Admin: 1, Notes: 0, Home: 2, Prescribing: 3, 'Urgent Care': 4 };
       for (const [name, section] of sections) {
         const accent = palette[accents[name] % Math.max(1, palette.length)]?.solid || 'var(--quick-accent,#d3e0df)';
         for (const [property, value] of Object.entries({
-          'padding-bottom': '8px', 'margin-top': '24px', 'margin-left': '-12px', border: '0', 'box-shadow': 'none'
+          'padding-bottom': '8px', 'margin-top': '24px', 'margin-left': sectionTabsMobile.matches ? '0' : '-12px', border: '0', 'box-shadow': 'none'
         })) section.heading.style.setProperty(property, value, 'important');
         for (const [property, value] of Object.entries({
           width: 'max-content', 'min-width': '160px', 'max-width': '100%', padding: '11px 20px',
@@ -6595,6 +6604,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     };
     styleSectionTabs();
     window.addEventListener('cep-theme-css-ready', styleSectionTabs);
+    sectionTabsMobile.addEventListener('change', styleSectionTabs);
 
     document.addEventListener('pointerdown', event => {
       if (event.target.closest?.('.dashboard-section-foreground,.dashboard-section-toggle')) return;
