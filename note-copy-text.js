@@ -187,7 +187,7 @@
     copiedNoticeTimer=setTimeout(()=>copiedNotice?.remove(),1600);
   }
   async function copy(phrase) {
-    const text=(phrase.innerText || phrase.textContent).trim();if(!text)return;
+    const text=window.CEPNoteClipboardText ? CEPNoteClipboardText.read(phrase).trim() : (phrase.innerText || phrase.textContent).trim();if(!text)return;
     let copied=false;
     const handler=event=>{if(!event.clipboardData)return;event.clipboardData.setData('text/plain',text);event.preventDefault();copied=true;};
     document.addEventListener('copy',handler,true);

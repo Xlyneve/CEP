@@ -908,6 +908,7 @@ html:root:root body #imgModal #highlightControls .color-preset { background:var(
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261002-1" defer></script>
+<script src="note-clipboard-text.js?v=1"></script>
 </head>
 <body>
 
@@ -1152,27 +1153,7 @@ function enableEmailCopy(root) {
 }
 
 // Read note structure directly so copied line breaks do not depend on theme layout.
-function getInfoCopyText(root) {
-  const blocks=new Set(['DIV','P','LI','UL','OL','BLOCKQUOTE','PRE','H1','H2','H3','H4','H5','H6','TR']);
-  function read(parent){
-    let text='';
-    for(const child of parent.childNodes){
-      if(child.nodeType===Node.TEXT_NODE){text+=child.nodeValue;continue;}
-      if(child.nodeType!==Node.ELEMENT_NODE||child.matches('script,style,.email-copy-status,.copy-feedback-layer'))continue;
-      if(child.tagName==='BR'){text+='\n';continue;}
-      if(child.tagName==='TD'||child.tagName==='TH'){
-        if(text&&!text.endsWith('\t'))text+='\t';
-        text+=read(child);continue;
-      }
-      const block=blocks.has(child.tagName),value=read(child);
-      if(block&&text&&!text.endsWith('\n'))text+='\n';
-      text+=value;
-      if(block&&(!value||!text.endsWith('\n')))text+='\n';
-    }
-    return text;
-  }
-  return read(root).replace(/\r\n?/g,'\n').replace(/\u00a0/g,' ').replace(/^\n+|\n+$/g,'');
-}
+function getInfoCopyText(root) { return CEPNoteClipboardText.read(root); }
 
 async function copyPlainText(text, onDone) {
   try {

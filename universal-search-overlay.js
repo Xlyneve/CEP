@@ -1,7 +1,8 @@
+import './note-clipboard-text.js?v=1';
 import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
 import './note-timestamps.js?v=20261104-1';
 import * as searchWork from './search-scheduler.js?v=20261102-1';
-import './note-copy-text.js?v=15-modal-notice';
+import './note-copy-text.js?v=20261209-line-breaks';
 import './note-copy-feedback.js?v=1';
 import { enableSearchImageZoom, enableSearchTableZoom } from './note-media-viewer.js?v=20261209-row-default';
 export { enableSearchImageZoom, enableSearchTableZoom, openNoteTableZoom, openNoteImageZoom } from './note-media-viewer.js?v=20261209-row-default';
@@ -1255,48 +1256,13 @@ function openSearchYouTubeUrl(rawUrl) {
 }
 
 // Match Clinicalnotes.html's plain-text copy, preserving rows, blocks and spacing.
-function richNoteToClinicalText(htmlContent) {
-  const documentCopy = new DOMParser().parseFromString(String(htmlContent || ''), 'text/html');
-  const blockTags = new Set(['P','DIV','LI','H1','H2','H3','H4','H5','H6','BLOCKQUOTE']);
-  const trimEdges = text => text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-  function readChildren(parent) {
-    let text = '';
-    for (const node of parent.childNodes) {
-      if (node.nodeType === 3) { text += node.nodeValue.replace(/\u00a0/g, ' '); continue; }
-      if (node.nodeType !== 1 || ['SCRIPT','STYLE'].includes(node.tagName)) continue;
-      if (node.tagName === 'BR') { text += '\n'; continue; }
-      if (node.tagName === 'TABLE') {
-        const rows = [...node.rows].map(row => [...row.cells]
-          .map(cell => trimEdges(readChildren(cell)))
-          .filter(Boolean).join(' ')).filter(Boolean);
-        if (rows.length) {
-          if (text && !text.endsWith('\n')) text += '\n';
-          text += rows.join('\n') + '\n';
-        }
-        continue;
-      }
-      const value = readChildren(node);
-      if (blockTags.has(node.tagName)) {
-        // A block boundary needs one newline, not an extra one for each nested wrapper.
-        if (text && !text.endsWith('\n')) text += '\n';
-        text += value;
-        if (!value || !text.endsWith('\n')) text += '\n';
-      } else text += value;
-    }
-    return text;
-  }
-  return readChildren(documentCopy.body)
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^[\r\n]+|[\r\n]+$/g, '');
-}
+function richNoteToClinicalText(htmlContent) { return CEPNoteClipboardText.read(htmlContent, {tableSeparator:' '}); }
 
 function prepareSearchClipboard(copyText, copyHtml) {
   const clinical = copyHtml && new DOMParser().parseFromString(String(copyHtml), 'text/html')
     .querySelector('[data-cep-clinical-clipboard="true"]');
   return {
-    plainText: clinical ? richNoteToClinicalText(copyHtml) : String(copyText || '').trim(),
+    plainText: clinical ? richNoteToClinicalText(copyHtml) : copyHtml ? CEPNoteClipboardText.read(copyHtml) : String(copyText || '').trim(),
     safeHtml: copyHtml && window.CEPSecurity?.sanitizeHTML ? window.CEPSecurity.sanitizeHTML(String(copyHtml)) : ''
   };
 }

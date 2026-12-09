@@ -855,6 +855,7 @@ body::after {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261002-1" defer></script>
+<script src="note-clipboard-text.js?v=1"></script>
 </head>
 <body>
 
@@ -1110,42 +1111,7 @@ async function copyRichNote(htmlContent, plainContent) {
   await navigator.clipboard.writeText(text);
 }
 
-function richNoteToClinicalText(htmlContent) {
-  const documentCopy = new DOMParser().parseFromString(String(htmlContent || ''), 'text/html');
-  const blockTags = new Set(['P','DIV','LI','H1','H2','H3','H4','H5','H6','BLOCKQUOTE']);
-  const trimEdges = text => text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-  function readChildren(parent) {
-    let text = '';
-    for (const node of parent.childNodes) {
-      if (node.nodeType === 3) { text += node.nodeValue.replace(/\u00a0/g, ' '); continue; }
-      if (node.nodeType !== 1 || ['SCRIPT','STYLE'].includes(node.tagName)) continue;
-      if (node.tagName === 'BR') { text += '\n'; continue; }
-      if (node.tagName === 'TABLE') {
-        const rows = [...node.rows].map(row => [...row.cells]
-          .map(cell => trimEdges(readChildren(cell)))
-          .filter(Boolean).join(' ')).filter(Boolean);
-        if (rows.length) {
-          if (text && !text.endsWith('\n')) text += '\n';
-          text += rows.join('\n') + '\n';
-        }
-        continue;
-      }
-      const value = readChildren(node);
-      if (blockTags.has(node.tagName)) {
-        // A block boundary needs one newline, not an extra one for each nested wrapper.
-        if (text && !text.endsWith('\n')) text += '\n';
-        text += value;
-        if (!value || !text.endsWith('\n')) text += '\n';
-      } else text += value;
-    }
-    return text;
-  }
-  return readChildren(documentCopy.body)
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^[\r\n]+|[\r\n]+$/g, '');
-}
+function richNoteToClinicalText(htmlContent) { return CEPNoteClipboardText.read(htmlContent, {tableSeparator:' '}); }
 
 function renderPinnedNotes() {
   const pinnedList = document.getElementById('pinnedNotesList');
