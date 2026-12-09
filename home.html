@@ -6460,11 +6460,14 @@ function closeTable() {
     const positionSection = section => {
       const margin = 8;
       const heading = section.heading.getBoundingClientRect();
+      // One CSS inch around the cards, reduced only when the screen is narrow.
+      const gutter = Math.min(96, Math.max(24, (document.documentElement.clientWidth - 320) / 2));
       const width = Math.min(document.documentElement.clientWidth - margin * 2,
-        Math.max(240, main.clientWidth - (parseFloat(getComputedStyle(section.group).marginRight) || 0)) + 16);
+        Math.max(240, main.clientWidth - (parseFloat(getComputedStyle(section.group).marginRight) || 0)) + gutter * 2);
       const viewportHeight = Math.min(innerHeight, window.visualViewport?.height || innerHeight);
-      const top = Math.max(margin, Math.min(heading.bottom, viewportHeight - margin - Math.min(200, viewportHeight - margin * 2)));
-      const left = Math.max(margin, Math.min(heading.left - 8, document.documentElement.clientWidth - width - margin));
+      const top = Math.max(margin, Math.min(heading.bottom + 8 - gutter, viewportHeight - margin - Math.min(200, viewportHeight - margin * 2)));
+      const left = Math.max(margin, Math.min(heading.left - gutter, document.documentElement.clientWidth - width - margin));
+      section.group.style.setProperty('--dashboard-panel-gutter', gutter + 'px');
       section.group.style.setProperty('--dashboard-panel-left', left + 'px');
       section.group.style.setProperty('--dashboard-panel-top', top + 'px');
       section.group.style.setProperty('--dashboard-panel-width', width + 'px');
