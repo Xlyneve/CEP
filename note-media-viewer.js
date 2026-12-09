@@ -323,10 +323,7 @@ function getSearchTableZoomUi() {
   const heading = document.createElement('div'); heading.className = 'cep-table-heading';
   const title = document.createElement('h2'); const details = document.createElement('p'); heading.append(title, details);
   const fit = document.createElement('button'); fit.type = 'button'; fit.textContent = 'Fit width'; fit.setAttribute('aria-label','Fit table to width');
-  const highlightRows = document.createElement('button'); highlightRows.type = 'button';
-  highlightRows.textContent = 'Highlight rows'; highlightRows.setAttribute('aria-pressed', 'true');
-  highlightRows.title = 'Click a row to highlight it; click again to clear';
-  controls.append(highlightRows, fit, minus, reset, plus);
+  controls.append(fit, minus, reset, plus);
   const header = document.createElement('div'); header.className = 'cep-table-viewer-header'; header.append(heading, close);
   const hint = document.createElement('div'); hint.className = 'cep-table-viewer-hint'; hint.textContent = 'Scroll to view more rows';
   const viewport = document.createElement('div'); viewport.className = 'cep-search-table-zoom-viewport';
@@ -442,16 +439,11 @@ function getSearchTableZoomUi() {
     table?.querySelectorAll('.cep-table-row-selected').forEach(row => { row.classList.remove('cep-table-row-selected'); row.removeAttribute('aria-current'); });
   };
   const selectRow = row => {
-    if (!row || highlightRows.getAttribute('aria-pressed') !== 'true') return;
+    if (!row) return;
     const wasSelected = row.classList.contains('cep-table-row-selected');
     clearRowHighlight();
     if (!wasSelected) { row.classList.add('cep-table-row-selected'); row.setAttribute('aria-current','true'); }
   };
-  highlightRows.addEventListener('click', () => {
-    const enabled = highlightRows.getAttribute('aria-pressed') !== 'true';
-    highlightRows.setAttribute('aria-pressed', String(enabled));
-    if (!enabled) clearRowHighlight();
-  });
   viewport.addEventListener('click', event => {
     if (event.target.closest('a,button,input,select,textarea,.pn-definition,.cep-shared-definition,.cep-xgpt-concept,.xgpt-concept-link')) return;
     if (window.getSelection()?.toString()) return;
