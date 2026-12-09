@@ -45,7 +45,7 @@
     try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.href : ''; }
     catch { return ''; }
   }
-  function mount(root, { onDefinitionChange = () => {} } = {}) {
+  function mountList(root, { onDefinitionChange = () => {} } = {}) {
     let templateId, items = [], groups = [], ticks = new Set();
     root.innerHTML = `
       <div class="abx-top"><h3 class="abx-title">Antibiotic checklist</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
@@ -160,5 +160,76 @@
     setDefinition(null);
     return { getDefinition, setTemplate(id, definition, force = false) { if (id === templateId && !force) return; templateId = id; setDefinition(definition); find('.abx-editor').hidden = true; find('.abx-configure').setAttribute('aria-expanded', 'false'); } };
   }
+  // Store multiple definitions without sharing their rules or encounter ticks.
+  function readPresentations(value) {
+    const source = Array.isArray(value?.presentations) && value.presentations.length ? value.presentations : [{ checklist: value }];
+    const used = new Set();
+    return source.map(entry => {
+      let id = cleanText(entry?.id);
+      if (!id || used.has(id)) id = newId();
+      used.add(id);
+      return { id, checklist: normalise(entry?.checklist) };
+    });
+  }
+  function mount(root, { onDefinitionChange = () => {} } = {}) {
+    let templateId, presentations = [], activeId = null, controller = null;
+    root.innerHTML = '<div class="abx-presentations"><label class="abx-presentation-picker">Presentation<select aria-label="Choose presentation"></select></label><button type="button" class="glass-btn abx-add-presentation">+ Add criteria list</button></div><p class="abx-choose hint">Choose the patient’s presentation to see its criteria.</p><div class="abx-list"></div>';
+    const picker = root.querySelector('.abx-presentation-picker');
+    const select = picker.querySelector('select');
+    const panel = root.querySelector('.abx-list');
+    function rememberCurrent() {
+      const current = presentations.find(entry => entry.id === activeId);
+      if (current && controller) current.checklist = controller.getDefinition();
+    }
+    function renderPicker() {
+      picker.hidden = presentations.length < 2;
+      select.replaceChildren();
+      const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose presentation…'; select.appendChild(placeholder);
+      presentations.forEach((entry, index) => {
+        const option = document.createElement('option'); option.value = entry.id;
+        option.textContent = (index + 1) + '. ' + entry.checklist.title; select.appendChild(option);
+      });
+      select.value = activeId || '';
+      root.querySelector('.abx-choose').hidden = !!activeId;
+      panel.hidden = !activeId;
+    }
+    function showPresentation(id, openEditor = false) {
+      rememberCurrent(); activeId = id || null; controller = null; panel.replaceChildren();
+      const entry = presentations.find(candidate => candidate.id === activeId);
+      if (entry) {
+        controller = mountList(panel, { onDefinitionChange() { rememberCurrent(); renderPicker(); onDefinitionChange(); } });
+        controller.setTemplate(entry.id, entry.checklist, true);
+        const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'glass-btn abx-remove-presentation'; remove.textContent = 'Remove this criteria list';
+        remove.addEventListener('click', () => {
+          presentations = presentations.filter(candidate => candidate.id !== activeId);
+          if (!presentations.length) presentations = readPresentations(null);
+          activeId = null; controller = null;
+          showPresentation(presentations.length === 1 ? presentations[0].id : null);
+          onDefinitionChange();
+        });
+        panel.querySelector('.abx-editor').appendChild(remove);
+        if (openEditor) panel.querySelector('.abx-configure').click();
+      }
+      renderPicker();
+    }
+    select.addEventListener('change', () => showPresentation(select.value));
+    root.querySelector('.abx-add-presentation').addEventListener('click', () => {
+      rememberCurrent();
+      let number = presentations.length + 1;
+      while (presentations.some(entry => entry.checklist.title === 'Presentation ' + number)) number++;
+      const entry = { id: newId(), checklist: normalise({ enabled: true, title: 'Presentation ' + number }) };
+      presentations.push(entry); showPresentation(entry.id, true); onDefinitionChange();
+    });
+    function load(value) {
+      presentations = readPresentations(value); activeId = null; controller = null;
+      showPresentation(presentations.length === 1 ? presentations[0].id : null);
+    }
+    load(null);
+    return {
+      getDefinition() { rememberCurrent(); return { version: 2, presentations: presentations.map(entry => ({ id: entry.id, checklist: normalise(entry.checklist) })) }; },
+      setTemplate(id, definition, force = false) { if (id === templateId && !force) return; templateId = id; load(definition); }
+    };
+  }
   window.CEPAntibioticChecklist = { mount, evaluate, normalise };
+
 })();
