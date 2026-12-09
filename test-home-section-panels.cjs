@@ -41,6 +41,15 @@ const theme = process.env.CEP_TEST_THEME || 'notebook-pop';
         await toggle.click();
         assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
         assert.equal(await panel.evaluate(element => element.matches(':popover-open')), true);
+        const spacing = await panel.evaluate(element => { const s = getComputedStyle(element); return { top: s.paddingTop, bottom: s.paddingBottom, left: s.paddingLeft, right: s.paddingRight }; });
+        assert.equal(spacing.top, spacing.bottom, 'Cards need equal blur space above and below');
+        assert.equal(spacing.left, spacing.right, 'Cards need equal blur space on both sides');
+        const alignment = await panel.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          const cards = [...element.querySelectorAll('.card')].map(card => card.getBoundingClientRect());
+          return { scrolling: element.scrollHeight > element.clientHeight + 1, above: Math.min(...cards.map(card => card.top)) - box.top, below: box.bottom - Math.max(...cards.map(card => card.bottom)) };
+        });
+        if (!alignment.scrolling) assert.ok(Math.abs(alignment.above - alignment.below) <= 2, 'Card rows must be vertically centered in the blur');
         const box = await panel.boundingBox();
         assert.ok(box.x >= 0 && box.y >= 0);
         assert.ok(box.x + box.width <= width + 1);
