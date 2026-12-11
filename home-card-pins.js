@@ -255,9 +255,9 @@
     return all;
   }catch{return {};}}
   const device=()=>innerWidth<=760?'mobile':'desktop';
-  function saveLayout(key,widget) {
+  function saveLayout(key,widget,geometry=true) {
     if(!widget.isConnected||widget._mobileMounted)return;
-    const all=layout();all[device()+':'+key]={left:widget.offsetLeft,top:widget.offsetTop,width:widget.offsetWidth,height:widget.offsetHeight,zoom:widget._zoom||1,contentFit:widget._heightFitted?4:0};
+    const all=layout(),previous=all[device()+':'+key];all[device()+':'+key]={left:geometry||!previous?widget.offsetLeft:previous.left,top:geometry||!previous?widget.offsetTop:previous.top,width:geometry||!previous?widget.offsetWidth:previous.width,height:geometry||!previous?widget.offsetHeight:previous.height,zoom:widget._zoom||1,contentFit:widget._heightFitted?4:0};
     try{localStorage.setItem(layoutKey,JSON.stringify(all));}catch{}
   }
   function place(widget, saved, index) {
@@ -317,7 +317,7 @@
     updatePinOverflow(widget);
   }
   function setPinZoom(widget,key,value){
-    widget._zoom=Math.max(.1,Math.min(2,Math.round(value*100)/100));applyPinZoom(widget);saveLayout(key,widget);
+    widget._zoom=Math.max(.1,Math.min(2,Math.round(value*100)/100));applyPinZoom(widget);saveLayout(key,widget,false);
   }
   function sizeCornerControl(button){
     for(const property of ['width','height','min-width','min-height','max-width','max-height'])button.style.setProperty(property,'3mm','important');
@@ -497,7 +497,7 @@
         });
         document.body.append(widget);
         place(widget,layout()[device()+':'+pin.key],index);widgets.set(pin.key,widget);
-        let timer;widget._resize=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{updatePinOverflow(widget);saveLayout(pin.key,widget);},180);});widget._resize.observe(widget);
+        let timer;widget._resize=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{updatePinOverflow(widget);},180);});widget._resize.observe(widget);
         widget.addEventListener('pointerdown',()=>widget.style.zIndex=String(++layer),{passive:true});
       }
       if(widget._entry!==pin.entry){paint(widget,pin);widget._entry=pin.entry;}

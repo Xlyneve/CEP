@@ -150,7 +150,8 @@
     } catch {}
     return null;
   }
-  function saveLayout() {
+  function saveLayout(persistGeometry=false) {
+    if (persistGeometry !== true) return;
     if (!panel || mobileCalendar() || panel.classList.contains("is-minimized")) return;
     const todoOpen = panel.classList.contains("todo-open");
     if (todoOpen) expandedPanelWidth = panel.offsetWidth;
@@ -183,6 +184,7 @@
     panel.style.width = `${collapsedWidth}px`;
     panel.style.height = `${Math.min(Math.max(200, layout.height), innerHeight - 42)}px`;
     movePanel(layout.x, layout.y);
+    if (!savedLayout()) saveLayout(true);
   }
   function closePanel() {
     clearTimeout(toolbarTimer);
@@ -214,7 +216,7 @@
       } else movePanel(gesture.left + dx, gesture.top + dy);
     });
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(name =>
-      handle.addEventListener(name, () => { if (gesture) saveLayout(); gesture = null; })
+      handle.addEventListener(name, () => { if (gesture) saveLayout(true); gesture = null; })
     );
   }
   function bindContainerDrag(doc) {
@@ -247,7 +249,7 @@
     }, { passive:false });
     const finish = event => {
       if (!gesture || event.pointerId !== gesture.id) return;
-      if (gesture.moved) saveLayout();
+      if (gesture.moved) saveLayout(true);
       const { target, id } = gesture;
       gesture = null;
       if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
@@ -481,7 +483,17 @@
     if (!choices.contains(event.target) && !launcherFromEvent(event)) closeChoices();
   });
   document.addEventListener("keydown", event => { if (event.key === "Escape" && !choices.hidden) closeChoices(); });
-  window.addEventListener("resize", () => { clearTimeout(hoverTimer); closeChoices(); if (panel) { placeCalendar(); movePanel(panel.offsetLeft, panel.offsetTop); } });
+  window.addEventListener("resize", () => {
+    clearTimeout(hoverTimer); closeChoices();
+    if (!panel) return;
+    placeCalendar();
+    if (!mobileCalendar() && !panel.classList.contains("is-minimized")) {
+      const todoOpen=panel.classList.contains("todo-open");
+      panel.classList.remove("todo-open");
+      restoreLayout();
+      setPanelTodoOpen(todoOpen);
+    }
+  });
   window.addEventListener("pagehide", saveLayout);
   if (localStorage.getItem(openStateKey) === "true") requestAnimationFrame(openOnHome);
 })();
