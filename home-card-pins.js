@@ -255,6 +255,8 @@
     return all;
   }catch{return {};}}
   const device=()=>innerWidth<=760?'mobile':'desktop';
+  // Desktop pins use document coordinates so they travel with Home on scroll.
+  const pinPageHeight=()=>Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0);
   function saveLayout(key,widget,geometry=true) {
     if(!widget.isConnected||widget._mobileMounted)return;
     const all=layout(),previous=all[device()+':'+key];all[device()+':'+key]={left:geometry||!previous?widget.offsetLeft:previous.left,top:geometry||!previous?widget.offsetTop:previous.top,width:geometry||!previous?widget.offsetWidth:previous.width,height:geometry||!previous?widget.offsetHeight:previous.height,zoom:widget._zoom||1,contentFit:widget._heightFitted?4:0};
@@ -265,7 +267,7 @@
     widget._zoom=Math.max(.1,Math.min(2,Number(saved?.zoom)||1));
     const width=Math.min(Math.max(saved?.width||310,64),innerWidth-8),height=Math.min(Math.max(saved?.height||230,40),innerHeight-8);
     const left=Math.max(0,Math.min(saved?.left??(innerWidth-width-16-index*18),innerWidth-width));
-    const top=Math.max(0,Math.min(saved?.top??(Math.min(380,innerHeight*.48)+index*24),innerHeight-height));
+    const top=Math.max(0,saved?.top??(Math.min(380,innerHeight*.48)+index*24));
     Object.assign(widget.style,{width:width+'px',height:height+'px',left:left+'px',top:top+'px'});
   }
   function canRender(){return window.renderSourceSearchCard && window.applySourceSearchSkin && window.installSearchCardInteractions;}
@@ -447,18 +449,18 @@
     const begin=event=>{
       if(active||event.button!==0||innerWidth<=760)return;
       event.preventDefault();event.stopPropagation();active=true;
-      const start={x:event.clientX,y:event.clientY,width:widget.offsetWidth,height:widget.offsetHeight,left:widget.offsetLeft,top:widget.offsetTop,resize:event.shiftKey||pinShiftHeld,pointerId:event.pointerId};
+      const start={x:event.pageX,y:event.pageY,width:widget.offsetWidth,height:widget.offsetHeight,left:widget.offsetLeft,top:widget.offsetTop,resize:event.shiftKey||pinShiftHeld,pointerId:event.pointerId};
       // Safari can fail pointer capture; document listeners keep the drag alive.
       try{if(event.pointerId!=null)handle.setPointerCapture?.(event.pointerId);}catch{}
       const move=e=>{
         if(e.pointerId!=null&&start.pointerId!=null&&e.pointerId!==start.pointerId)return;
         if(e.cancelable)e.preventDefault();
         if(start.resize||e.shiftKey||pinShiftHeld){
-          widget.style.width=Math.min(innerWidth-widget.offsetLeft,Math.max(64,start.width+e.clientX-start.x))+'px';
-          widget.style.height=Math.min(innerHeight-widget.offsetTop,Math.max(40,start.height+e.clientY-start.y))+'px';
+          widget.style.width=Math.min(innerWidth-widget.offsetLeft,Math.max(64,start.width+e.pageX-start.x))+'px';
+          widget.style.height=Math.min(innerHeight-8,Math.max(40,start.height+e.pageY-start.y))+'px';
         }else{
-          widget.style.left=Math.max(0,Math.min(start.left+e.clientX-start.x,innerWidth-widget.offsetWidth))+'px';
-          widget.style.top=Math.max(0,Math.min(start.top+e.clientY-start.y,innerHeight-widget.offsetHeight))+'px';
+          widget.style.left=Math.max(0,Math.min(start.left+e.pageX-start.x,innerWidth-widget.offsetWidth))+'px';
+          widget.style.top=Math.max(0,Math.min(start.top+e.pageY-start.y,pinPageHeight()-widget.offsetHeight))+'px';
         }
         updatePinOverflow(widget);
       };
@@ -491,9 +493,9 @@
         installPinCornerDrag(widget,resize,pin.key);
         resize.addEventListener('keydown',event=>{
           if(!event.key.startsWith('Arrow'))return;event.preventDefault();
-          if(!event.shiftKey){widget.style.left=Math.max(0,Math.min(widget.offsetLeft+(event.key==='ArrowRight'?10:event.key==='ArrowLeft'?-10:0),innerWidth-widget.offsetWidth))+'px';widget.style.top=Math.max(0,Math.min(widget.offsetTop+(event.key==='ArrowDown'?10:event.key==='ArrowUp'?-10:0),innerHeight-widget.offsetHeight))+'px';saveLayout(pin.key,widget);return;}
+          if(!event.shiftKey){widget.style.left=Math.max(0,Math.min(widget.offsetLeft+(event.key==='ArrowRight'?10:event.key==='ArrowLeft'?-10:0),innerWidth-widget.offsetWidth))+'px';widget.style.top=Math.max(0,Math.min(widget.offsetTop+(event.key==='ArrowDown'?10:event.key==='ArrowUp'?-10:0),pinPageHeight()-widget.offsetHeight))+'px';saveLayout(pin.key,widget);return;}
           widget.style.width=Math.min(innerWidth-widget.offsetLeft,Math.max(64,widget.offsetWidth+(event.key==='ArrowRight'?10:event.key==='ArrowLeft'?-10:0)))+'px';
-          widget.style.height=Math.min(innerHeight-widget.offsetTop,Math.max(40,widget.offsetHeight+(event.key==='ArrowDown'?10:event.key==='ArrowUp'?-10:0)))+'px';saveLayout(pin.key,widget);
+          widget.style.height=Math.min(innerHeight-8,Math.max(40,widget.offsetHeight+(event.key==='ArrowDown'?10:event.key==='ArrowUp'?-10:0)))+'px';saveLayout(pin.key,widget);
         });
         document.body.append(widget);
         place(widget,layout()[device()+':'+pin.key],index);widgets.set(pin.key,widget);
