@@ -3872,7 +3872,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 #quickCalc #qcMedicationGuidance :is(.qc-note,.qc-sub) {font-size:11px!important;line-height:1.5;margin-top:6px;}
 #quickCalc #qcMedicationGuidance [hidden],#quickCalc #qcMedicationGuidance[hidden],#quickCalc #qcDoseCaption[hidden] {display:none!important;}
 </style>
-<link rel="stylesheet" href="home-section-panels.css?v=4-water-glass">
+<link rel="stylesheet" href="home-section-panels.css?v=5-compact-glass">
 
 <style id="cep-mobile-centred-section-tabs">
 @media(max-width:760px){
@@ -6502,20 +6502,23 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     const positionSection = section => {
       const margin = 8;
       const heading = section.heading.getBoundingClientRect();
-      // One CSS inch around the cards, reduced only when the screen is narrow.
-      const gutter = Math.min(96, Math.max(24, (document.documentElement.clientWidth - 320) / 2));
-      const width = Math.min(document.documentElement.clientWidth - margin * 2,
-        Math.max(240, main.clientWidth - (parseFloat(getComputedStyle(section.group).marginRight) || 0)) + gutter * 2);
+      // Trim only the glass surround; preserve the existing card area and wrapping.
+      const outerGutter = Math.min(96, Math.max(24, (document.documentElement.clientWidth - 320) / 2));
+      const gutter = Math.round(outerGutter * .75);
+      const trim = outerGutter - gutter;
+      const outerWidth = Math.min(document.documentElement.clientWidth - margin * 2,
+        Math.max(240, main.clientWidth - (parseFloat(getComputedStyle(section.group).marginRight) || 0)) + outerGutter * 2);
+      const width = outerWidth - trim * 2;
       const viewportHeight = Math.min(innerHeight, window.visualViewport?.height || innerHeight);
-      const top = Math.max(margin, Math.min(heading.bottom + 8 - gutter, viewportHeight - margin - Math.min(200, viewportHeight - margin * 2)));
-      const left = Math.max(margin, Math.min(heading.left - gutter, document.documentElement.clientWidth - width - margin));
+      const top = Math.max(margin, Math.min(heading.bottom + 8 - outerGutter, viewportHeight - margin - Math.min(200, viewportHeight - margin * 2))) + trim;
+      const left = Math.max(margin, Math.min(heading.left - outerGutter, document.documentElement.clientWidth - outerWidth - margin)) + trim;
       section.group.style.setProperty('--dashboard-panel-gutter', gutter + 'px');
       // Keep the surround symmetric even when a theme gives card groups bottom padding.
       section.group.style.setProperty('padding', gutter + 'px', 'important');
       section.group.style.setProperty('--dashboard-panel-left', left + 'px');
       section.group.style.setProperty('--dashboard-panel-top', top + 'px');
       section.group.style.setProperty('--dashboard-panel-width', width + 'px');
-      section.group.style.setProperty('--dashboard-panel-height', Math.max(80, viewportHeight - top - margin) + 'px');
+      section.group.style.setProperty('--dashboard-panel-height', Math.max(80, viewportHeight - top - margin - trim) + 'px');
       // Fallback for browsers without top-layer popovers.
       const pinLayers = [...document.querySelectorAll('.cep-home-pin')].map(pin => Number(getComputedStyle(pin).zIndex) || 0);
       section.group.style.zIndex = String(Math.max(15020, ...pinLayers) + 1);
