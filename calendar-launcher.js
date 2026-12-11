@@ -160,13 +160,14 @@
     try {
       localStorage.setItem(layoutKey, JSON.stringify({
         x, y: panel.offsetTop, width, height: panel.offsetHeight,
-        expandedWidth: expandedPanelWidth
+        expandedWidth: expandedPanelWidth,
+        homeAnchor: window.CEPHomeWidgetLayout?.capture({left:x,top:panel.offsetTop,width})
       }));
     } catch {}
   }
   function movePanel(x, y) {
     if (!panel || mobileCalendar()) return;
-    panel.style.left = `${Math.max(0, Math.min(x, innerWidth - panel.offsetWidth))}px`;
+    panel.style.left = `${Math.max(0, Math.min(x, (document.documentElement.clientWidth || innerWidth) - panel.offsetWidth))}px`;
     panel.style.top = `${Math.max(0, y)}px`;
   }
   function restoreLayout() {
@@ -183,8 +184,14 @@
       : 0;
     panel.style.width = `${collapsedWidth}px`;
     panel.style.height = `${Math.min(Math.max(200, layout.height), innerHeight - 42)}px`;
-    movePanel(layout.x, layout.y);
+    const anchor=window.CEPHomeWidgetLayout;
+    const position=anchor?.restore(layout.homeAnchor,collapsedWidth)||{left:layout.x,top:layout.y};
+    movePanel(position.left,position.top);
     if (!savedLayout()) saveLayout(true);
+    else if (!compact && anchor && !layout.homeAnchor) {
+      // Upgrade old pixel-only records once; retain their saved dimensions.
+      try { localStorage.setItem(layoutKey,JSON.stringify({...layout,homeAnchor:anchor.capture({left:panel.offsetLeft,top:panel.offsetTop,width:collapsedWidth})})); } catch {}
+    }
   }
   function closePanel() {
     clearTimeout(toolbarTimer);
@@ -209,7 +216,7 @@
       if (!gesture) return;
       const dx = event.pageX - gesture.x, dy = event.pageY - gesture.y;
       if (resize) {
-        panel.style.width = `${Math.min(Math.max(240, gesture.width + dx), innerWidth - panel.offsetLeft)}px`;
+        panel.style.width = `${Math.min(Math.max(240, gesture.width + dx), (document.documentElement.clientWidth || innerWidth) - panel.offsetLeft)}px`;
         panel.style.height = `${Math.min(Math.max(200, gesture.height + dy), innerHeight - 42)}px`;
         if (panel.classList.contains("todo-open")) expandedPanelWidth = panel.offsetWidth;
         else collapsedWidth = panel.offsetWidth;
@@ -488,7 +495,7 @@
     clearTimeout(hoverTimer); closeChoices();
     if (!panel) return;
     placeCalendar();
-    if (!mobileCalendar() && !panel.classList.contains("is-minimized")) {
+    if (!mobileCalendar()) {
       const todoOpen=panel.classList.contains("todo-open");
       panel.classList.remove("todo-open");
       restoreLayout();
