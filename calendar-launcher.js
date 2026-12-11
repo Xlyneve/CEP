@@ -27,7 +27,7 @@
     .calendar-launch-choices[hidden] { display:none; }
     .calendar-launch-choices button { display:block; width:100%; padding:10px 14px; border:0; border-radius:8px; background:transparent; color:#493d49; font:14px system-ui; text-align:left; cursor:pointer; }
     .calendar-launch-choices button:hover,.calendar-launch-choices button:focus-visible { background:#eee5ef; }
-    .homepage-calendar { position:fixed; z-index:12020; display:flex; flex-direction:column; width:min(380px,calc(100vw - 16px)); height:min(460px,calc(100dvh - 42px)); overflow:hidden; border:1px solid rgba(255,255,255,.72); border-radius:16px; background:#e8e8e8; box-shadow:0 12px 36px #39263730; }
+    .homepage-calendar { position:absolute; z-index:12020; display:flex; flex-direction:column; width:min(380px,calc(100vw - 16px)); height:min(460px,calc(100dvh - 42px)); overflow:hidden; border:1px solid rgba(255,255,255,.72); border-radius:16px; background:#e8e8e8; box-shadow:0 12px 36px #39263730; }
     html:root body #homepage-calendar {
       background:transparent !important; background-image:none !important;
       border:0 !important; box-shadow:none !important;
@@ -167,7 +167,7 @@
   function movePanel(x, y) {
     if (!panel || mobileCalendar()) return;
     panel.style.left = `${Math.max(0, Math.min(x, innerWidth - panel.offsetWidth))}px`;
-    panel.style.top = `${Math.max(0, Math.min(y, innerHeight - panel.offsetHeight))}px`;
+    panel.style.top = `${Math.max(0, y)}px`;
   }
   function restoreLayout() {
     const compact = matchMedia("(max-width:600px)").matches;
@@ -199,7 +199,7 @@
     handle.addEventListener("pointerdown", event => {
       if (event.button !== 0 || mobileCalendar()) return;
       gesture = {
-        x:event.clientX, y:event.clientY, left:panel.offsetLeft, top:panel.offsetTop,
+        x:event.pageX, y:event.pageY, left:panel.offsetLeft, top:panel.offsetTop,
         width:panel.offsetWidth, height:panel.offsetHeight
       };
       handle.setPointerCapture(event.pointerId);
@@ -207,10 +207,10 @@
     });
     handle.addEventListener("pointermove", event => {
       if (!gesture) return;
-      const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+      const dx = event.pageX - gesture.x, dy = event.pageY - gesture.y;
       if (resize) {
         panel.style.width = `${Math.min(Math.max(240, gesture.width + dx), innerWidth - panel.offsetLeft)}px`;
-        panel.style.height = `${Math.min(Math.max(200, gesture.height + dy), innerHeight - panel.offsetTop)}px`;
+        panel.style.height = `${Math.min(Math.max(200, gesture.height + dy), innerHeight - 42)}px`;
         if (panel.classList.contains("todo-open")) expandedPanelWidth = panel.offsetWidth;
         else collapsedWidth = panel.offsetWidth;
       } else movePanel(gesture.left + dx, gesture.top + dy);
@@ -223,7 +223,8 @@
     let gesture = null;
     const point = event => {
       const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
-      return {x:event.clientX+(frame?.left||0), y:event.clientY+(frame?.top||0)};
+      // Convert iframe viewport points to the parent document coordinates.
+      return {x:event.clientX+(frame?.left||0)+scrollX, y:event.clientY+(frame?.top||0)+scrollY};
     };
     doc.addEventListener("pointerdown", event => {
       const target = event.target;
