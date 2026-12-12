@@ -28,7 +28,8 @@
   function open(){
     panel.classList.add('templates-open');toggle.setAttribute('aria-expanded','true');
     if(mobile.matches){fit();backdrop.hidden=false;document.body.classList.add('rncnp-templates-open');window.dispatchEvent(new Event('rncnp-template-open'));if(typeof panel.showPopover==='function'&&!panel.matches(':popover-open'))panel.showPopover();}
-    panel.querySelector('input')?.focus({preventScroll:true});
+    if(mobile.matches)closeButton.focus({preventScroll:true});
+    else panel.querySelector('input')?.focus({preventScroll:true});
   }
   toggle.addEventListener('click',()=>panel.classList.contains('templates-open')?close():open());
   closeButton.addEventListener('click',()=>close());backdrop.addEventListener('click',()=>close());
