@@ -3090,8 +3090,10 @@ select option {
 <script src="antibiotic-checklist.js?v=20261209-4"></script>
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { saveAuthReturnDraft, takeAuthReturnDraft, restoreAuthReturnDraft } from './rncnp-auth-return.js?v=1';
+const authReturnDraft = takeAuthReturnDraft();
 
 const firebaseConfig = {
   apiKey: "AIzaSyDtv3x9PAMzZUW6yVuUSLgLzA0ejcDidF4",
@@ -4983,43 +4985,85 @@ function updateAuthUI() {
   }
 }
 
+async function connectGoogleResult(result) {
+  const googleCredential = GoogleAuthProvider.credentialFromResult(result);
+  const credential = googleCredential?.accessToken
+    ? GoogleAuthProvider.credential(null, googleCredential.accessToken) : null;
+  if (!credential) throw Object.assign(new Error('Google returned no credential.'), { code:'auth/missing-google-credential' });
+  await signInWithCredential(auth, credential);
+}
+
+function showSignInError(err, stage) {
+  const code = typeof err?.code === 'string' ? err.code : 'unknown';
+  updateAuthUI();
+  if (['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(code)) return;
+  console.warn('Google sign-in did not finish:', stage, code);
+  const messages = {
+    'auth/popup-blocked': 'The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
+    'auth/user-mismatch': 'Choose the same Google account you used to open Xlyneve.',
+    'auth/network-request-failed': stage === 'notes connection'
+      ? 'Google returned successfully, but RNCNP could not connect to its notes database.'
+      : 'The browser could not complete the Google sign-in return.',
+    'auth/unauthorized-domain': 'Google sign-in is not authorised for this website address.',
+    'auth/operation-not-supported-in-this-environment': 'This browser cannot open Google sign-in. Open RNCNP in Safari to sign in and use it there.',
+    'auth/draft-backup-failed': 'This browser could not preserve the form for sign-in. Copy any unsaved text before trying again.'
+  };
+  alert(`${messages[code] || 'Google sign-in could not finish. Please try again.'} (${stage}: ${code})`);
+}
+
 async function signInUser() {
   if (!firebaseReady || loginBtn.disabled) return;
   loginBtn.disabled = true;
+  let stage = 'Google sign-in';
   try {
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
       || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const primaryAuth = window.CEP_FIREBASE_AUTH;
     if (isIOS && primaryAuth?.currentUser && primaryAuth !== auth) {
-      // Use the main site's registered OAuth domain in iPhone/Home Screen browsers.
-      // Start the popup directly in the tap handler: awaiting auth first can block it.
-      // Reauthentication preserves the main session if a different account is chosen.
+      // Same-origin redirects avoid the separate-window return used by Home Screen browsers.
+      // Do not use this for a different auth domain: Safari partitions cross-site auth storage.
+      if (primaryAuth.config?.authDomain === location.host) {
+        try {
+          saveAuthReturnDraft({
+            templateId:activeTemplateId, dirty:hasUnsavedTemplateEdits,
+            checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
+            patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
+            regular:getField('prRegular')?.classList.contains('active'),
+            irregular:getField('prIrregular')?.classList.contains('active')
+          });
+        } catch { throw Object.assign(new Error('Temporary form backup failed.'), {code:'auth/draft-backup-failed'}); }
+        await reauthenticateWithRedirect(primaryAuth.currentUser, provider);
+        return;
+      }
       const result = await reauthenticateWithPopup(primaryAuth.currentUser, provider);
-      const googleCredential = GoogleAuthProvider.credentialFromResult(result);
-      // Match Home's cross-project handoff: use the Google access token only.
-      const credential = googleCredential?.accessToken
-        ? GoogleAuthProvider.credential(null, googleCredential.accessToken) : null;
-      if (!credential) throw Object.assign(new Error('Google returned no credential.'), { code:'auth/missing-google-credential' });
-      await signInWithCredential(auth, credential);
+      stage = 'notes connection';
+      await connectGoogleResult(result);
     } else {
       await signInWithPopup(auth, provider);
     }
   } catch (err) {
-    const code = typeof err?.code === 'string' ? err.code : 'unknown';
-    updateAuthUI();
-    if (['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(code)) return;
-    console.warn('Google sign-in did not finish:', code);
-    const messages = {
-      'auth/popup-blocked': 'The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
-      'auth/user-mismatch': 'Choose the same Google account you used to open Xlyneve.',
-      'auth/network-request-failed': 'Google sign-in could not connect. Check your connection and try again.',
-      'auth/unauthorized-domain': 'Google sign-in is not authorised for this website address.',
-      'auth/operation-not-supported-in-this-environment': 'This browser cannot open Google sign-in. Open RNCNP in Safari to sign in and use it there.'
-    };
-    alert(`${messages[code] || 'Google sign-in could not finish. Please try again.'} (${code})`);
+    takeAuthReturnDraft();
+    showSignInError(err, stage);
   } finally {
     loginBtn.disabled = false;
   }
+}
+
+async function finishPhoneSignIn() {
+  if (!authReturnDraft || !firebaseReady) return;
+  loginBtn.disabled = true;
+  let stage = 'Google return';
+  try {
+    await window.CEP_AUTH_READY;
+    const primaryAuth = window.CEP_FIREBASE_AUTH;
+    if (!primaryAuth) return;
+    const result = await getRedirectResult(primaryAuth);
+    if (result) {
+      stage = 'notes connection';
+      await connectGoogleResult(result);
+    }
+  } catch (err) { showSignInError(err, stage); }
+  finally { loginBtn.disabled = false; }
 }
 
 async function signOutUser() {
@@ -6135,6 +6179,19 @@ if (firebaseReady) {
     await loadUserTemplates();
     syncHero();
   });
+}
+
+if (authReturnDraft) {
+  const saved = authReturnDraft.extra || {};
+  if (allTemplates().some(template=>template.id===saved.templateId)) activeTemplateId=saved.templateId;
+  for (const id of checklistIds) if (Array.isArray(saved.checklists?.[id])) setChecklistItems(id,saved.checklists[id]);
+  if (Array.isArray(saved.patientLinks)) renderPatientLinks(saved.patientLinks);
+  if (saved.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,saved.antibiotic,true);
+  for (const [id,active] of [['prRegular',saved.regular],['prIrregular',saved.irregular]]) getField(id)?.classList.toggle('active',!!active);
+  restoreAuthReturnDraft(authReturnDraft);
+  hasUnsavedTemplateEdits=!!saved.dirty;
+  renderTemplates();syncHero();
+  void finishPhoneSignIn();
 }
 
 </script>
