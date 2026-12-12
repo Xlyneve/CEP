@@ -3090,7 +3090,7 @@ select option {
 <script src="antibiotic-checklist.js?v=20261209-4"></script>
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -4984,12 +4984,41 @@ function updateAuthUI() {
 }
 
 async function signInUser() {
-  if (!firebaseReady) return;
+  if (!firebaseReady || loginBtn.disabled) return;
+  loginBtn.disabled = true;
   try {
-    await signInWithPopup(auth, provider);
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const primaryAuth = window.CEP_FIREBASE_AUTH;
+    if (isIOS && primaryAuth?.currentUser && primaryAuth !== auth) {
+      // Use the main site's registered OAuth domain in iPhone/Home Screen browsers.
+      // Start the popup directly in the tap handler: awaiting auth first can block it.
+      // Reauthentication preserves the main session if a different account is chosen.
+      const result = await reauthenticateWithPopup(primaryAuth.currentUser, provider);
+      const googleCredential = GoogleAuthProvider.credentialFromResult(result);
+      // Match Home's cross-project handoff: use the Google access token only.
+      const credential = googleCredential?.accessToken
+        ? GoogleAuthProvider.credential(null, googleCredential.accessToken) : null;
+      if (!credential) throw Object.assign(new Error('Google returned no credential.'), { code:'auth/missing-google-credential' });
+      await signInWithCredential(auth, credential);
+    } else {
+      await signInWithPopup(auth, provider);
+    }
   } catch (err) {
-    console.error('Google sign-in failed:', err);
-    alert('Google sign-in failed.');
+    const code = typeof err?.code === 'string' ? err.code : 'unknown';
+    updateAuthUI();
+    if (['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(code)) return;
+    console.warn('Google sign-in did not finish:', code);
+    const messages = {
+      'auth/popup-blocked': 'The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
+      'auth/user-mismatch': 'Choose the same Google account you used to open Xlyneve.',
+      'auth/network-request-failed': 'Google sign-in could not connect. Check your connection and try again.',
+      'auth/unauthorized-domain': 'Google sign-in is not authorised for this website address.',
+      'auth/operation-not-supported-in-this-environment': 'This browser cannot open Google sign-in. Open RNCNP in Safari to sign in and use it there.'
+    };
+    alert(`${messages[code] || 'Google sign-in could not finish. Please try again.'} (${code})`);
+  } finally {
+    loginBtn.disabled = false;
   }
 }
 
