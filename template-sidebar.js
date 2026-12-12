@@ -5,6 +5,8 @@
   const narrow=matchMedia('(max-width:1180px)'),mobile=matchMedia('(max-width:760px)');
   const title=document.getElementById('activeTemplateTitle'),topbar=document.getElementById('topbar');
   const originalLabel=toggle.textContent;
+  const toggleHome=document.createComment('Template picker desktop position');toggle.before(toggleHome);
+  const description=document.getElementById('heroTemplateInfo');
   const backdrop=document.createElement('div');backdrop.id='rncnp-template-backdrop';backdrop.hidden=true;document.body.append(backdrop);
   const heading=panel.querySelector('h2');if(heading&&!heading.id)heading.id='rncnpTemplateDialogTitle';
   function updateTitle(){
@@ -45,7 +47,9 @@
   });
   document.addEventListener('pointerdown',event=>{if(narrow.matches&&!panel.contains(event.target)&&!toggle.contains(event.target))close(false);});
   function sync(){
-    close(false);updateTitle();updateCards();
+    close(false);
+    if(mobile.matches&&description)description.before(toggle);else toggleHome.after(toggle);
+    updateTitle();updateCards();
     if(mobile.matches){panel.setAttribute('popover','manual');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');if(heading)panel.setAttribute('aria-labelledby',heading.id);}
     else {panel.removeAttribute('popover');panel.removeAttribute('role');panel.removeAttribute('aria-modal');panel.removeAttribute('aria-labelledby');}
   }
