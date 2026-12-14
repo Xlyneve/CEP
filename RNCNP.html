@@ -5883,7 +5883,22 @@ async function copyOutput(asPlainText = false) {
   if (!text.trim()) return;
 
   try {
-    await navigator.clipboard.writeText(text);
+    if (!asPlainText && navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+      // Use soft breaks so rich-text editors don't add paragraph spacing per line.
+      const lines = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/\r\n?|\n/g, '<br>');
+      const html = '<div style="margin:0;line-height:1.2;white-space:pre-wrap">' + lines + '</div>';
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+          'text/html': new Blob([html], { type: 'text/html' })
+        })]);
+      } catch {
+        await navigator.clipboard.writeText(text);
+      }
+    } else {
+      await navigator.clipboard.writeText(text);
+    }
     const target = asPlainText ? copyPlainBtn : copyBtn;
     if (!target) return;
 
