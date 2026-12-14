@@ -5443,11 +5443,12 @@ if (patientLinks.length) {
 
   return [
     `START TIME: ${startTime}`.trimEnd(),
+    'Allergies:\nMedical history:\nCurrent medications:',
     sections
       .map(section => section.replace(/^([^\n]+:)\n\s*/, '$1\n').trimEnd())
       .join('\n\n'),
     `END TIME: ${endTime}`.trimEnd()
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 function updateSummaryCopyButtons() {
@@ -5889,11 +5890,7 @@ const printablePatientQrSection = patientQrLinks.length ? `
 
 function formatEvolutionCopy(value) {
   // Preserve blank lines as two soft breaks, avoiding extra paragraph margins.
-  return value.replace(/\r\n?/g, '\n').split('\n').map((line, i, lines) => {
-    if (!i) return line;
-    const timeBoundary = lines[i - 1].startsWith('START TIME:') || line.startsWith('END TIME:');
-    return (timeBoundary ? '\n' : '\u2028') + line;
-  }).join('');
+  return value.replace(/\r\n?|\n/g, '\u2028');
 }
 
 async function copyOutput(asPlainText = false, evolution = false) {
