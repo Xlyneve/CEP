@@ -5385,7 +5385,7 @@ if (vitalBP) vitals.push(`BP: ${vitalBP}`);
 if (vitalSats) vitals.push(`Sats: ${vitalSats}`);
 if (vitalWE) vitals.push(`WE: ${vitalWE}`);
 
-if (vitals.length) examParts.push(`Vital signs:\n${joinList(vitals)}`);
+if (vitals.length) examParts.push(`Vital signs:\n${joinList(vitals).trimStart()}`);
 if (examFreeText) examParts.push(sentence(examFreeText));
 
 if (examParts.length) {
@@ -5441,7 +5441,9 @@ if (patientLinks.length) {
 
   return [
     `START TIME: ${startTime}`.trimEnd(),
-    sections.join('\n\n'),
+    sections
+      .map(section => section.replace(/^([^\n]+:)\n\s*/, '$1\n').trimEnd())
+      .join('\n\n'),
     `END TIME: ${endTime}`.trimEnd()
   ].filter(Boolean).join('\n');
 }
