@@ -2994,6 +2994,7 @@ select option {
                 <div class="footer-left">
                   <button class="glass-btn" id="copyBtn" disabled>📋 Copy all</button>
                   <button class="glass-btn" id="copyPlainBtn" disabled>🧾 Copy plain text</button>
+                  <button class="glass-btn" id="copyEvolutionBtn" disabled>🧾 Copy for Evolution</button>
                 </div>
                 <div class="footer-right">
                   <span class="small-note">Built for structured consults and cleaner prescribing logic.</span>
@@ -3234,6 +3235,7 @@ const generateBtn = document.getElementById('generateBtn');
 const output = document.getElementById('output');
 const printBtn = document.getElementById('printBtn');
 const copyBtn = document.getElementById('copyBtn');
+const copyEvolutionBtn = document.getElementById('copyEvolutionBtn');
 const copyPlainBtn = document.getElementById('copyPlainBtn');
 const floatingGenerateBtn = document.getElementById('floatingGenerateBtn');
 const patientLinksList = document.getElementById('patientLinksList');
@@ -5216,6 +5218,7 @@ function onDescKeyDown(e) {
   });
 }
 
+let firstGeneratedFlag = '';
 function buildSummaryText() {
   const startTime = getField('startTime')?.value.trim() || '';
   const endTime = getField('endTime')?.value.trim() || '';
@@ -5308,6 +5311,7 @@ function buildSummaryText() {
 
 let historySummary = historyParts.filter(Boolean).join('\n');
 
+firstGeneratedFlag = redFlagsBlock.split('\n')[0];
 if (redFlagsBlock) {
   historySummary += `\n${redFlagsBlock}`;
 }
@@ -5451,6 +5455,7 @@ if (patientLinks.length) {
 function updateSummaryCopyButtons() {
   const empty = !output?.value.trim();
   if (copyBtn) copyBtn.disabled = empty;
+  if (copyEvolutionBtn) copyEvolutionBtn.disabled = empty;
   if (copyPlainBtn) copyPlainBtn.disabled = empty;
 }
 
@@ -5884,8 +5889,23 @@ const printablePatientQrSection = patientQrLinks.length ? `
   }, 250);
 }
 
-async function copyOutput(asPlainText = false) {
-  const text = output?.value || '';
+function formatEvolutionCopy(value, firstFlag) {
+  // Keep a paragraph boundary before sections and the first red flag.
+  // Use a Unicode line separator for consecutive lines within a paragraph.
+  const lines = value.replace(/\r\n?/g, '\n').split('\n');
+  return lines.map((line, i) => {
+    if (!i) return line;
+    const previous = lines[i - 1];
+    if (!line.trim()) return '';
+    const paragraph = !previous.trim() || previous.startsWith('START TIME:') ||
+      line.startsWith('END TIME:') || line === firstFlag;
+    return (paragraph ? '\n' : '\u2028') + line;
+  }).join('');
+}
+
+async function copyOutput(asPlainText = false, evolution = false) {
+  const value = output?.value || '';
+  const text = evolution ? formatEvolutionCopy(value, firstGeneratedFlag) : value;
   if (!text.trim()) return;
 
   try {
@@ -5905,7 +5925,7 @@ async function copyOutput(asPlainText = false) {
     } else {
       await navigator.clipboard.writeText(text);
     }
-    const target = asPlainText ? copyPlainBtn : copyBtn;
+    const target = evolution ? copyEvolutionBtn : asPlainText ? copyPlainBtn : copyBtn;
     if (!target) return;
 
     const original = target.textContent;
@@ -6168,6 +6188,7 @@ safeAddListener(generateBtn, 'click', generateSummary);
 safeAddListener(floatingGenerateBtn, 'click', generateSummary);
 safeAddListener(output, 'input', updateSummaryCopyButtons);
 safeAddListener(copyBtn, 'click', () => copyOutput(false));
+safeAddListener(copyEvolutionBtn, 'click', () => copyOutput(true, true));
 safeAddListener(copyPlainBtn, 'click', () => copyOutput(true));
 safeAddListener(printBtn, 'click', printFilledTemplate);
 safeAddListener(saveBtn, 'click', saveCurrentTemplate);
