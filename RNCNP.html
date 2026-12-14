@@ -5218,7 +5218,6 @@ function onDescKeyDown(e) {
   });
 }
 
-let firstGeneratedFlag = '';
 function buildSummaryText() {
   const startTime = getField('startTime')?.value.trim() || '';
   const endTime = getField('endTime')?.value.trim() || '';
@@ -5311,9 +5310,8 @@ function buildSummaryText() {
 
 let historySummary = historyParts.filter(Boolean).join('\n');
 
-firstGeneratedFlag = redFlagsBlock.split('\n')[0];
 if (redFlagsBlock) {
-  historySummary += `\n${redFlagsBlock}`;
+  historySummary = `${historySummary.trimEnd()}\n\n${redFlagsBlock}`;
 }
 
 if (historySummary) {
@@ -5889,23 +5887,18 @@ const printablePatientQrSection = patientQrLinks.length ? `
   }, 250);
 }
 
-function formatEvolutionCopy(value, firstFlag) {
-  // Keep a paragraph boundary before sections and the first red flag.
-  // Use a Unicode line separator for consecutive lines within a paragraph.
-  const lines = value.replace(/\r\n?/g, '\n').split('\n');
-  return lines.map((line, i) => {
+function formatEvolutionCopy(value) {
+  // Preserve blank lines as two soft breaks, avoiding extra paragraph margins.
+  return value.replace(/\r\n?/g, '\n').split('\n').map((line, i, lines) => {
     if (!i) return line;
-    const previous = lines[i - 1];
-    if (!line.trim()) return '';
-    const paragraph = !previous.trim() || previous.startsWith('START TIME:') ||
-      line.startsWith('END TIME:') || line === firstFlag;
-    return (paragraph ? '\n' : '\u2028') + line;
+    const timeBoundary = lines[i - 1].startsWith('START TIME:') || line.startsWith('END TIME:');
+    return (timeBoundary ? '\n' : '\u2028') + line;
   }).join('');
 }
 
 async function copyOutput(asPlainText = false, evolution = false) {
   const value = output?.value || '';
-  const text = evolution ? formatEvolutionCopy(value, firstGeneratedFlag) : value;
+  const text = evolution ? formatEvolutionCopy(value) : value;
   if (!text.trim()) return;
 
   try {
