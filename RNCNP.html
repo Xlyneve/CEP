@@ -2978,7 +2978,7 @@ select option {
             <div class="section-header">
               <div>
                 <div class="section-heading">11. Generated consultation summary</div>
-                <div class="hint">Generate, edit or paste here, then copy all. Generating again replaces this text.</div>
+                <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Generating again replaces this text.</div>
               </div>
               <div class="badge-row">
                 <span class="badge green">Copy-ready</span>
@@ -2992,8 +2992,6 @@ select option {
 
               <div class="footer-actions">
                 <div class="footer-left">
-                  <button class="glass-btn" id="copyBtn" disabled>📋 Copy all</button>
-                  <button class="glass-btn" id="copyPlainBtn" disabled>🧾 Copy plain text</button>
                   <button class="glass-btn" id="copyEvolutionBtn" disabled>🧾 Copy for Evolution</button>
                 </div>
                 <div class="footer-right">
@@ -3234,9 +3232,7 @@ const clearBtn = document.getElementById('clearBtn');
 const generateBtn = document.getElementById('generateBtn');
 const output = document.getElementById('output');
 const printBtn = document.getElementById('printBtn');
-const copyBtn = document.getElementById('copyBtn');
 const copyEvolutionBtn = document.getElementById('copyEvolutionBtn');
-const copyPlainBtn = document.getElementById('copyPlainBtn');
 const floatingGenerateBtn = document.getElementById('floatingGenerateBtn');
 const patientLinksList = document.getElementById('patientLinksList');
 const addPatientLinkBtn = document.getElementById('addPatientLinkBtn');
@@ -5453,9 +5449,7 @@ if (patientLinks.length) {
 
 function updateSummaryCopyButtons() {
   const empty = !output?.value.trim();
-  if (copyBtn) copyBtn.disabled = empty;
   if (copyEvolutionBtn) copyEvolutionBtn.disabled = empty;
-  if (copyPlainBtn) copyPlainBtn.disabled = empty;
 }
 
 function resetSummaryEditor() {
@@ -5893,29 +5887,13 @@ function formatEvolutionCopy(value) {
   return value.replace(/\r\n?|\n/g, '\u2028');
 }
 
-async function copyOutput(asPlainText = false, evolution = false) {
-  const value = output?.value || '';
-  const text = evolution ? formatEvolutionCopy(value) : value;
+async function copyOutput() {
+  const text = formatEvolutionCopy(output?.value || '');
   if (!text.trim()) return;
 
   try {
-    if (!asPlainText && navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
-      // Use soft breaks so rich-text editors don't add paragraph spacing per line.
-      const lines = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/\r\n?|\n/g, '<br>');
-      const html = '<div style="margin:0;line-height:1.2;white-space:pre-wrap">' + lines + '</div>';
-      try {
-        await navigator.clipboard.write([new ClipboardItem({
-          'text/plain': new Blob([text], { type: 'text/plain' }),
-          'text/html': new Blob([html], { type: 'text/html' })
-        })]);
-      } catch {
-        await navigator.clipboard.writeText(text);
-      }
-    } else {
-      await navigator.clipboard.writeText(text);
-    }
-    const target = evolution ? copyEvolutionBtn : asPlainText ? copyPlainBtn : copyBtn;
+    await navigator.clipboard.writeText(text);
+    const target = copyEvolutionBtn;
     if (!target) return;
 
     const original = target.textContent;
@@ -6177,9 +6155,7 @@ safeAddListener(clearBtn, 'click', clearForm);
 safeAddListener(generateBtn, 'click', generateSummary);
 safeAddListener(floatingGenerateBtn, 'click', generateSummary);
 safeAddListener(output, 'input', updateSummaryCopyButtons);
-safeAddListener(copyBtn, 'click', () => copyOutput(false));
-safeAddListener(copyEvolutionBtn, 'click', () => copyOutput(true, true));
-safeAddListener(copyPlainBtn, 'click', () => copyOutput(true));
+safeAddListener(copyEvolutionBtn, 'click', copyOutput);
 safeAddListener(printBtn, 'click', printFilledTemplate);
 safeAddListener(saveBtn, 'click', saveCurrentTemplate);
 safeAddListener(editBtn, 'click', updateCurrentTemplate);
