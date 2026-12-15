@@ -302,8 +302,13 @@
           font-weight: 700 !important;
           font-size: .84rem !important;
         }
+        .first-line-section { --line-tone: #006454; }
+        .second-line-section { --line-tone: #5142a1; }
+        .allergy-first-section { --line-tone: #934500; }
+        .allergy-second-section { --line-tone: #9c2356; }
         .mini-treatment-table .table-section-title-row th {
-          --cep-cell-heading: color-mix(in srgb, var(--t-ink) 82%, var(--t-accent));
+          --line-colour: color-mix(in srgb, var(--line-tone, var(--t-ink)) 78%, var(--t-accent));
+          --cep-cell-heading: color-mix(in srgb, var(--line-colour) 82%, var(--t-ink));
           --cell-ink: var(--t-paper);
           padding: 10px 12px !important;
           font-size: 1rem !important;
@@ -311,7 +316,10 @@
           line-height: 1.3;
           letter-spacing: .015em;
           text-align: left !important;
-          border-left: 5px solid var(--t-accent) !important;
+          border-left: 5px solid color-mix(in srgb, var(--line-colour) 50%, var(--t-paper)) !important;
+        }
+        html[data-xlyneve-color-theme="midnight-glass"] .table-section-title-row th {
+          --cep-cell-heading: color-mix(in srgb, var(--line-colour) 42%, var(--t-ink));
         }
         .mini-treatment-table :is(th, td)[contenteditable="true"]:focus {
           outline: 2px solid currentColor;
@@ -1281,6 +1289,33 @@
         return Boolean(text || content.querySelector("img, svg, video, audio, iframe, canvas, hr"));
       }
 
+      function ensureTreatmentColumns(table) {
+        const title = table.querySelector(".table-section-title-row");
+        if (!title) return;
+        const row = table.rows[title.rowIndex + 1];
+        const labels = ["Used for", "Dose"];
+        if (row?.cells.length === 2 && labels.every((label, i) =>
+          row.cells[i].textContent.trim().toLowerCase() === label.toLowerCase())) {
+          row.classList.add("table-column-headings");
+          return;
+        }
+        // Some older tables have treatment content saved in the heading cells.
+        if (row?.classList.contains("table-column-headings")) {
+          row.classList.remove("table-column-headings");
+          for (const cell of Array.from(row.cells)) {
+            if (cell.tagName !== "TH") continue;
+            const data = document.createElement("td");
+            for (const attr of cell.attributes) data.setAttribute(attr.name, attr.value);
+            data.append(...cell.childNodes);
+            cell.replaceWith(data);
+          }
+        }
+        const headings = document.createElement("tr");
+        headings.className = "table-column-headings";
+        headings.innerHTML = '<th scope="col">Used for</th><th scope="col">Dose</th>';
+        title.after(headings);
+      }
+
       function renderCards(rowsData) {
         refreshMedicationTagOptions();
 
@@ -1438,6 +1473,7 @@ ${
             card.classList.add("selected");
           }
 
+          card.querySelectorAll(".treatment-section .mini-treatment-table").forEach(ensureTreatmentColumns);
           setupCardLongPress(card, index);
           container.appendChild(card);
         });
@@ -1617,7 +1653,9 @@ ${
         const tableCells = document.querySelectorAll(".mini-treatment-table td, .mini-treatment-table th");
 
         tableCells.forEach((cell) => {
-          cell.setAttribute("contenteditable", String(cell.closest(".med-section-content")?.getAttribute("contenteditable") === "true"));
+          const editable = !cell.closest(".table-column-headings") &&
+            cell.closest(".med-section-content")?.getAttribute("contenteditable") === "true";
+          cell.setAttribute("contenteditable", String(editable));
 
           cell.addEventListener("mousedown", function (e) {
             e.stopPropagation();
@@ -1935,6 +1973,7 @@ ${
 
         const table = wrapper.querySelector(".mini-treatment-table");
         if (!table) return;
+        ensureTreatmentColumns(table);
 
         const bodyRows = Array.from(table.querySelectorAll("tr")).filter((row) => {
           return (
