@@ -1,4 +1,4 @@
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 
 const allowedEmail = 'xeve06@gmail.com';
 
@@ -19,7 +19,7 @@ async function signInPrescribing(auth) {
 
 
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, doc, collection, getDocFromServer, getDocsFromServer, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyC1a4YDhJ3LAlqxIs9u5LrZ64Dp--jbIYM",
@@ -31,37 +31,47 @@ const firebaseConfig = {
   measurementId: "G-540TZ8HK1G",
 };
 
+const bridgeEnabled = false;
 
-export async function prepareTransfer(destination, table, notes) {
+export async function prescribingDatabase(status) {
   const app = getApps().find(candidate => candidate.name === 'nurse-prescribing') ||
     initializeApp(firebaseConfig, 'nurse-prescribing');
   const auth = getAuth(app);
   await auth.authStateReady();
-  return async () => {
-    if (!auth.currentUser) await signInPrescribing(auth);
-    else await approved(auth, auth.currentUser);
-    const source = getFirestore(app);
-    const [meds, panel] = await Promise.all([
-      getDocFromServer(doc(source, 'medications', 'medTable')),
-      getDocFromServer(doc(source, 'personalNotes', 'notesPanel'))
-    ]);
-    const data = meds.data() || {};
-    if (!Array.isArray(data.rows)) {
-      const legacy = await getDocsFromServer(collection(source, 'medications'));
-      data.rows = legacy.docs.flatMap(item => {
-        const row = item.data();
-        if (Array.isArray(row.rows)) return row.rows;
-        return row.medication || row.title || row.firstLine || row.dosage || row.notes ? [row] : [];
+  const primary = window.CEP_FIREBASE_AUTH.currentUser;
+  if (!primary) throw Error('Please reopen CEP and sign in.');
+  if (!auth.currentUser) {
+    try {
+      if (!bridgeEnabled) throw Error('Bridge pending deployment');
+      const idToken = await primary.getIdToken();
+      const response = await fetch('https://us-central1-nurse-prescribing-notes.cloudfunctions.net/npresSession', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + idToken },
+        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000)
       });
-      if (!data.rows.length) throw Error('No medication list found in the original NPress database.');
+      if (!response.ok) throw Error('NPress session unavailable');
+      const { token } = await response.json();
+      await signInWithCustomToken(auth, token);
+    } catch {
+      status.textContent = 'Automatic sign-in unavailable. ';
+      const button = document.createElement('button');
+      button.textContent = 'Sign in to NPress with Google';
+      status.append(button);
+      await new Promise(resolve => {
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            await signInPrescribing(auth);
+            resolve();
+          } catch (error) {
+            status.firstChild.textContent = error.message + ' ';
+            button.disabled = false;
+          }
+        };
+      });
     }
-    const panelData = panel.exists() ? panel.data() : { notes: [] };
-    if (!Array.isArray(panelData.notes)) throw Error('Unrecognized notes format. Transfer stopped.');
-    await runTransaction(destination, async tx => {
-      const existing = await Promise.all([tx.get(table), tx.get(notes)]);
-      if (existing.some(item => item.exists())) throw Error('CEP already has NPress data. Reload the page.');
-      tx.set(table, data);
-      tx.set(notes, panelData);
-    });
-  };
+  }
+  await approved(auth, auth.currentUser);
+  if (window.CEP_FIREBASE_AUTH.currentUser?.uid !== primary.uid) throw Error('CEP session changed.');
+  status.textContent = 'Loading medication data…';
+  return getFirestore(app);
 }

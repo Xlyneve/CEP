@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>NPress storage check</title>
+<script src="auth-guard.js?v=20260826-31"></script>
+<h1>NPress storage check</h1>
+<p role="status">Checking both databases…</p>
+<script type="module">
+import { getFirestore, doc, getDocFromServer, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { prescribingDatabase } from "./npres-auth.js?v=4";
+const status = document.querySelector('[role=status]');
+function equal(a,b) {
+  if (Object.is(a,b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || a.constructor !== b.constructor) return false;
+  if (typeof a.isEqual === 'function') return a.isEqual(b);
+  return Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every(k=>Object.hasOwn(b,k) && equal(a[k],b[k]));
+}
+async function check() {
+  if (!await window.CEP_AUTH_READY) return;
+  const db = await prescribingDatabase(status);
+  const cep = getFirestore(window.CEP_FIREBASE_APP);
+  if (db.app.options.projectId !== 'nurse-prescribing-notes' || cep.app.options.projectId !== 'cepx-f9d2a') throw Error('Project mismatch');
+  const original = [doc(db,'medications','medTable'), doc(db,'personalNotes','notesPanel')];
+  const copies = [doc(cep,'npres','medTable'), doc(cep,'npres','notesPanel')];
+  async function readOriginal() {
+    const [t,n] = await Promise.all(original.map(r=>getDocFromServer(r)));
+    if (!Array.isArray(t.data()?.rows)) throw Error('Original list missing');
+    return [t.data(), n.exists()?n.data():{notes:[]}];
+  }
+  const data = await readOriginal();
+  const current = await Promise.all(copies.map(r=>getDocFromServer(r)));
+  if (current.every(s=>!s.exists())) {status.textContent='Verified both CEP copies absent.';return;}
+  status.textContent = 'Original medications: '+data[0].rows.length+'. ';
+  for (let i=0;i<2;i++) {
+    status.textContent += (i?'Notes':'List') + (equal(data[i],current[i].data())?' identical. ':' DIFFERENT. ');
+  }
+  if (!current.every((s,i)=>equal(s.data(),data[i]))) return;
+  const button=document.createElement('button');
+  button.textContent='Delete only the two identical CEP copies';
+  status.append(button);
+  button.onclick=async()=>{
+    button.disabled=true;
+    try {
+      const latest=await readOriginal();
+      await runTransaction(cep,async tx=>{
+        const docs=await Promise.all(copies.map(r=>tx.get(r)));
+        if (!docs.every((s,i)=>equal(s.data(),latest[i]) && equal(latest[i],data[i]))) throw Error('Data changed. Stopped.');
+        copies.forEach(r=>tx.delete(r));
+      });
+      await check();
+    } catch(e){status.textContent=e.message;}
+  };
+}
+check().catch(e=>status.textContent=e.message);
+</script>
