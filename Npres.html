@@ -251,109 +251,72 @@
         background: rgba(255, 255, 255, 0.2);
       }
 
-      .mini-treatment-table {
-        width: 100%;
-        margin-top: 2px;
-        font-size: 0.86rem;
-        color: #000;
-        border-collapse: separate;
-        border-spacing: 0;
-        background: rgba(255, 255, 255, 0.16);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 11px;
-        overflow: hidden;
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.16),
-          0 2px 8px rgba(0, 0, 0, 0.025);
-      }
-
-      .mini-treatment-table th,
-      .mini-treatment-table td {
-        padding: 6px 8px;
-        text-align: left;
-        vertical-align: top;
-        color: #000;
-        border-right: 1px solid rgba(255, 255, 255, 0.12);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-        white-space: pre-wrap;
-        word-break: normal;
-        overflow-wrap: break-word;
-      }
-
-      .mini-treatment-table th:last-child,
-      .mini-treatment-table td:last-child {
-        border-right: none;
-      }
-
-      .mini-treatment-table tr:last-child td {
-        border-bottom: none;
-      }
-
-      .mini-treatment-table td {
-        background: rgba(255, 255, 255, 0.1);
-        color: #000;
-      }
-
-      .mini-treatment-table th {
-        font-weight: 700;
-        color: #000;
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-      }
-
-      .table-section-title-row th {
-        font-size: 0.85rem;
-        letter-spacing: 0.01em;
-        text-align: left;
-      }
-
-      .table-column-headings th {
-        background: rgba(255, 255, 255, 0.16);
-        font-weight: 400;
-      }
-
-      /* neutral body for all tables */
-      .first-line-section .mini-treatment-table,
-      .second-line-section .mini-treatment-table,
-      .allergy-first-section .mini-treatment-table,
-      .allergy-second-section .mini-treatment-table {
-        background: rgba(255, 255, 255, 0.16);
-      }
-
-      .first-line-section .mini-treatment-table td,
-      .second-line-section .mini-treatment-table td,
-      .allergy-first-section .mini-treatment-table td,
-      .allergy-second-section .mini-treatment-table td {
-        background: rgba(255, 255, 255, 0.1);
-      }
-
-      /* only the top title row carries the section color */
-      .first-line-section .table-section-title-row th {
-        background: rgba(94, 11, 21, 0.8);
-        color: #25232b !important;
-      }
-
-      .second-line-section .table-section-title-row th {
-        background: rgba(144, 50, 61, 0.42);
-      }
-
-      .allergy-first-section .table-section-title-row th {
-        background: rgba(188, 128, 52, 0.8);
-      }
-
-      .allergy-second-section .table-section-title-row th {
-        background: rgba(217, 202, 179, 0.46);
-      }
-
-      .mini-treatment-table td[contenteditable="true"] {
-        outline: none;
-      }
-
-      .mini-treatment-table td[contenteditable="true"]:focus {
-        background: rgba(255, 255, 255, 0.16);
-        color: #000;
+      /* Layered overrides keep the shared cell painter and saved table markup intact. */
+      @layer npres-treatment {
+        .med-card .mini-treatment-table {
+          --t-ink: var(--quick-ink, var(--theme-ink, #34313a));
+          --t-accent: var(--clinical-accent, var(--quick-accent, var(--iced-petal)));
+          --t-paper: #fff;
+          --t-rule: color-mix(in srgb, var(--t-ink) 20%, var(--t-paper));
+          --cep-cell-body: color-mix(in srgb, var(--t-accent) 5%, var(--t-paper));
+          --cep-cell-heading: color-mix(in srgb, var(--t-accent) 21%, var(--t-paper));
+          width: 100%;
+          margin: 6px 0 10px;
+          font-size: .88rem;
+          line-height: 1.4;
+          border-collapse: separate !important;
+          border-spacing: 0;
+          border: 1px solid var(--t-rule) !important;
+          border-radius: 11px !important;
+          overflow: hidden;
+          background: var(--cep-cell-body) !important;
+          box-shadow: none !important;
+        }
+        html[data-xlyneve-color-theme="midnight-glass"] .med-card .mini-treatment-table {
+          --t-paper: #202630;
+        }
+        .mini-treatment-table :is(th, td) {
+          --cell-ink: var(--t-ink);
+          padding: 8px 10px !important;
+          text-align: left;
+          vertical-align: top;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          border: 0 !important;
+          background: var(--cep-cell-body) !important;
+        }
+        .mini-treatment-table :is(th, td),
+        .mini-treatment-table :is(th, td) * {
+          color: var(--cell-ink) !important;
+          -webkit-text-fill-color: currentColor !important;
+          text-shadow: none !important;
+        }
+        .mini-treatment-table :is(th, td):not(:last-child) {
+          border-right: 1px solid var(--t-rule) !important;
+        }
+        .mini-treatment-table tr + tr td {
+          border-top: 1px solid var(--t-rule) !important;
+        }
+        .mini-treatment-table th {
+          background: var(--cep-cell-heading) !important;
+          font-weight: 700 !important;
+          font-size: .84rem !important;
+        }
+        .mini-treatment-table .table-section-title-row th {
+          --cep-cell-heading: color-mix(in srgb, var(--t-ink) 82%, var(--t-accent));
+          --cell-ink: var(--t-paper);
+          padding: 10px 12px !important;
+          font-size: 1rem !important;
+          font-weight: 800 !important;
+          line-height: 1.3;
+          letter-spacing: .015em;
+          text-align: left !important;
+          border-left: 5px solid var(--t-accent) !important;
+        }
+        .mini-treatment-table :is(th, td)[contenteditable="true"]:focus {
+          outline: 2px solid currentColor;
+          outline-offset: -3px;
+        }
       }
 
       .med-section-header {
@@ -1063,16 +1026,7 @@
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
   <script src="typing-spellcheck.js?v=20261002-1" defer></script>
-<style>
-/* Shared cell paint is light; treatment headings and saved rich text need dark ink. */
-html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatment-ink-color):not(#treatment-ink-field):not(#treatment-ink-title) :is(th,td),
-html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatment-ink-color):not(#treatment-ink-field):not(#treatment-ink-title) :is(th,td) * {
- color:#25232b !important;
- -webkit-text-fill-color:#25232b !important;
- text-shadow:none !important;
- transition: none !important;
-}
-</style>
+
 </head>
   <body>
     <aside id="notesPanel" class="notes-panel" aria-label="Notes and reminders">
