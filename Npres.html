@@ -1091,7 +1091,7 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
     </aside>
 
     <button
-      id="notesPanelToggle"
+      id="notesPanelToggle" disabled
       class="notes-panel-toggle"
       type="button"
       title="Open notes and reminders"
@@ -1105,7 +1105,7 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
 
     <div class="controls">
       <input type="text" id="searchInput" placeholder="Search medications..." />
-      <button id="addCardBtn" onclick="addRow()" title="Add Card">＋</button>
+      <button id="addCardBtn" disabled onclick="addRow()" title="Add Card">＋</button>
     </div>
 
     <div id="cardContainer" class="card-container"></div>
@@ -1119,74 +1119,52 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
     </div>
 
     <script type="module">
-      import {
-        initializeApp,
-        getApp,
-        getApps,
-      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-      import {
-        getFirestore,
-        collection,
-        getDoc,
-        getDocs,
-        setDoc,
-        doc,
-      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-      import {
-        getAuth,
-      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+      import { getFirestore, getDocFromServer, setDoc, doc }
+        from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-      import { signInPrescribing, restorePrescribingSession } from "./npres-auth.js?v=2";
+      let tableReference, notesDocumentReference;
 
-      const firebaseConfig = {
-        apiKey: "AIzaSyC1a4YDhJ3LAlqxIs9u5LrZ64Dp--jbIYM",
-        authDomain: "nurse-prescribing-notes.firebaseapp.com",
-        projectId: "nurse-prescribing-notes",
-        storageBucket: "nurse-prescribing-notes.firebasestorage.app",
-        messagingSenderId: "12133511320",
-        appId: "1:12133511320:web:114f6eb1c28ea2813b20ed",
-        measurementId: "G-540TZ8HK1G",
-      };
-
-      const app =
-        getApps().find((candidate) => candidate.name === "nurse-prescribing") ||
-        initializeApp(firebaseConfig, "nurse-prescribing");
-      const db = getFirestore(app);
-      const auth = getAuth(app);
-
-
-      function showPrescribingSignIn(message = "Sign in to the prescribing database to load medications.") {
-        const status = document.getElementById("medicationStatus");
-        if (!status || status.querySelector("button")) return;
-        status.textContent = message + " ";
-        const signInButton = document.createElement("button");
-        signInButton.type = "button";
-        signInButton.textContent = "Sign in with Google";
-        signInButton.style.cssText =
-          "margin-left:8px;padding:8px 12px;border-radius:10px;border:1px solid #ad9fa6;background:#d5d0d3;color:#40363b;cursor:pointer";
-        status.appendChild(signInButton);
-
-        signInButton.addEventListener("click", async () => {
-          signInButton.disabled = true;
-          try {
-            await signInPrescribing(auth);
-            await loadTableFromFirebase();
-            await loadPanelNotes();
-          } catch (error) {
-            signInButton.remove();
-            showPrescribingSignIn(error.message || "Sign in failed.");
+      async function openPrescribing() {
+        if (!await window.CEP_AUTH_READY) return;
+        const db = getFirestore(window.CEP_FIREBASE_APP);
+        tableReference = doc(db, "npres", "medTable");
+        notesDocumentReference = doc(db, "npres", "notesPanel");
+        const [table, notes] = await Promise.all([
+          getDocFromServer(tableReference), getDocFromServer(notesDocumentReference)
+        ]);
+        if (table.exists() || notes.exists()) {
+          if (!Array.isArray(table.data()?.rows) || !Array.isArray(notes.data()?.notes)) {
+            throw Error("Incomplete CEP copy. Editing is disabled to protect your data.");
           }
-        });
+          loadTableFromFirebase(table);
+          loadPanelNotes(notes);
+          setupNotesPanel();
+          document.getElementById("addCardBtn").disabled = false;
+          document.getElementById("notesPanelToggle").disabled = false;
+          return;
+        }
+
+        const status = document.getElementById("medicationStatus");
+        const { prepareTransfer } = await import("./npres-auth.js?v=3");
+        const transfer = await prepareTransfer(db, tableReference, notesDocumentReference);
+        status.textContent = "One-time setup: On a computer where NPress sign-in works, save your edits and close other NPress tabs. Copy your medication lists and personal notes to CEP. The originals stay unchanged. Future edits will be saved in CEP. After copying, reopen NPress on your iPhone.";
+        const button = document.createElement("button");
+        button.textContent = "Copy NPress to CEP";
+        button.style.cssText = "display:block;margin:16px auto;padding:12px;border-radius:10px;cursor:pointer";
+        const feedback = document.createElement("div");
+        status.append(button, feedback);
+        button.onclick = async () => {
+          button.disabled = true;
+          feedback.textContent = "Connecting to the original NPress database…";
+          try {
+            await transfer();
+            location.reload();
+          } catch (error) {
+            feedback.textContent = error.message;
+            button.disabled = false;
+          }
+        };
       }
-
-      const medicationsCollection = collection(db, "medications");
-
-      window.firebaseDB = db;
-      window.firebaseCollection = medicationsCollection;
-      window.firebaseDoc = doc;
-      window.firebaseSetDoc = setDoc;
-      window.firebaseGetDoc = getDoc;
-      window.firebaseGetDocs = getDocs;
 
       let medicationRows = [];
       let selectedCardIndex = null;
@@ -1203,7 +1181,7 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
       let panelNotes = [];
       let editingPanelNoteId = null;
 
-      const notesDocumentReference = doc(db, "personalNotes", "notesPanel");
+
 
       function cloneMedicationRow(row) {
         return {
@@ -1261,7 +1239,7 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
       async function saveTableToFirebase() {
         try {
           await setDoc(
-            doc(db, "medications", "medTable"),
+            tableReference,
             {
               rows: medicationRows,
               defaultTag: defaultMedicationTag,
@@ -1720,46 +1698,14 @@ ${
         });
       }
 
-      async function loadTableFromFirebase() {
-        const status = document.getElementById("medicationStatus");
-        try {
-          if (status) status.textContent = "Loading medication data…";
-          const medTableSnapshot = await getDoc(doc(db, "medications", "medTable"));
-          medicationRows = [];
-
-          if (medTableSnapshot.exists()) {
-            const medicationData = medTableSnapshot.data();
-
-            defaultMedicationTag = String(medicationData.defaultTag || "");
-
-            medicationTagOptions = Array.isArray(medicationData.tagOptions)
-              ? medicationData.tagOptions
-                  .map((tag) => String(tag || "").trim())
-                  .filter(Boolean)
-              : [];
-          }
-
-          let savedRows = [];
-          if (medTableSnapshot.exists() && Array.isArray(medTableSnapshot.data().rows)) {
-            savedRows = medTableSnapshot.data().rows;
-          } else {
-            const collectionSnapshot = await getDocs(medicationsCollection);
-            collectionSnapshot.forEach((documentSnapshot) => {
-              const data = documentSnapshot.data();
-              if (Array.isArray(data.rows)) {
-                savedRows.push(...data.rows);
-              } else if (
-                data.medication ||
-                data.title ||
-                data.firstLine ||
-                data.dosage ||
-                data.notes
-              ) {
-                savedRows.push(data);
-              }
-            });
-          }
-
+      function loadTableFromFirebase(medTableSnapshot) {
+          const status = document.getElementById("medicationStatus");
+          const medicationData = medTableSnapshot.data();
+          defaultMedicationTag = String(medicationData.defaultTag || "");
+          medicationTagOptions = Array.isArray(medicationData.tagOptions)
+            ? medicationData.tagOptions.map(tag => String(tag || "").trim()).filter(Boolean)
+            : [];
+          const savedRows = medicationData.rows;
           medicationRows = savedRows.map((row) => ({
             medication: row.medication || row.title || "",
             subtitle: row.subtitle || row.typeCategory || "",
@@ -1780,10 +1726,6 @@ ${
               ? `${medicationRows.length} medications loaded`
               : "No medication documents were found in the prescribing database.";
           }
-        } catch (error) {
-          console.error("Load failed:", error);
-          showPrescribingSignIn();
-        }
       }
 
       function applySearchFilter() {
@@ -2106,38 +2048,9 @@ ${
         };
       }
 
-      async function loadPanelNotes() {
-        const notesList = document.getElementById("notesList");
-
-        try {
-          if (notesList) {
-            notesList.innerHTML = `
-              <div class="notes-empty-message">
-                Loading notes…
-              </div>
-            `;
-          }
-
-          const notesSnapshot = await getDoc(notesDocumentReference);
-
-          if (notesSnapshot.exists() && Array.isArray(notesSnapshot.data().notes)) {
-            panelNotes = notesSnapshot.data().notes.map(normalisePanelNote);
-          } else {
-            panelNotes = [];
-          }
-
-          renderPanelNotes();
-        } catch (error) {
-          console.error("Could not load notes:", error);
-
-          if (notesList) {
-            notesList.innerHTML = `
-              <div class="notes-empty-message">
-                Notes could not be loaded.
-              </div>
-            `;
-          }
-        }
+      function loadPanelNotes(notesSnapshot) {
+        panelNotes = notesSnapshot.data().notes.map(normalisePanelNote);
+        renderPanelNotes();
       }
 
       async function savePanelNotesToFirebase() {
@@ -2445,12 +2358,12 @@ ${
         });
       }
 
-      window.onload = async function () {
-        try { await restorePrescribingSession(auth); }
-        catch (error) { alert(`NPress sign-in could not finish: ${error.message} (${error.code || 'sign-in-return'})`); }
-
-        setupNotesPanel();
-        loadPanelNotes();
+      window.addEventListener("load", async () => {
+        try {
+          await openPrescribing();
+        } catch (error) {
+          document.getElementById("medicationStatus").textContent = "Could not open NPress. " + error.message;
+        }
 
         const searchInput = document.getElementById("searchInput");
         if (searchInput) {
@@ -2463,8 +2376,7 @@ ${
           });
         }
 
-        loadTableFromFirebase();
-      };
+      });
 
       window.selectCard = selectCard;
       window.addRow = addRow;
