@@ -1,4 +1,4 @@
-import { getAuth, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { initializeAuth, inMemoryPersistence, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, browserPopupRedirectResolver, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 
 const allowedEmail = 'xeve06@gmail.com';
 
@@ -13,7 +13,7 @@ async function signInPrescribing(auth) {
   // Open from the tap itself. Google credentials issued for CEP cannot sign in to NPress.
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ login_hint: allowedEmail });
-  const result = await signInWithPopup(auth, provider);
+  const result = await signInWithPopup(auth, provider, browserPopupRedirectResolver);
   await approved(auth, result.user);
 }
 
@@ -31,22 +31,21 @@ const firebaseConfig = {
   measurementId: "G-540TZ8HK1G",
 };
 
-const bridgeEnabled = false;
-
 export async function prescribingDatabase(status) {
   const app = getApps().find(candidate => candidate.name === 'nurse-prescribing') ||
     initializeApp(firebaseConfig, 'nurse-prescribing');
-  const auth = getAuth(app);
+  // Keep the NPress session scoped to this page. CEP remains the persistent login.
+  const auth = initializeAuth(app, { persistence: inMemoryPersistence });
   await auth.authStateReady();
   const primary = window.CEP_FIREBASE_AUTH.currentUser;
   if (!primary) throw Error('Please reopen CEP and sign in.');
   if (!auth.currentUser) {
     try {
-      if (!bridgeEnabled) throw Error('Bridge pending deployment');
       const idToken = await primary.getIdToken();
-      const response = await fetch('https://us-central1-nurse-prescribing-notes.cloudfunctions.net/npresSession', {
+      const response = await fetch('https://us-central1-cepx-f9d2a.cloudfunctions.net/npresSession', {
         method: 'POST', headers: { Authorization: 'Bearer ' + idToken },
-        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000)
+        cache: 'no-store', redirect: 'error', credentials: 'omit',
+        referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(25000)
       });
       if (!response.ok) throw Error('NPress session unavailable');
       const { token } = await response.json();

@@ -5,11 +5,12 @@ const fs = require('node:fs');
 
 async function run({verified=true, google='same', disabled=false, origin='https://cepx-f9d2a.firebaseapp.com', bearer='valid'}={}) {
   const email='xeve06@gmail.com';
-  const ctx={exports:{},process:{env:{GCLOUD_PROJECT:'nurse-prescribing-notes'}},require(name){
+  const ctx={exports:{},process:{env:{GCLOUD_PROJECT:'cepx-f9d2a'}},require(name){
     if(name==='firebase-functions/v2/https') return {onRequest:(_,fn)=>fn};
     if(name==='firebase-admin/app') return {initializeApp:opts=>opts?.projectId||'target'};
     if(name==='firebase-admin/auth') return {getAuth:project=>project==='cepx-f9d2a'?{
-      async verifyIdToken(token){
+      async verifyIdToken(token,checkRevoked){
+        assert.equal(checkRevoked,true);
         if(token!=='valid') throw Error();
         return {email,email_verified:verified,firebase:{sign_in_provider:'google.com',identities:{'google.com':['same']}}};
       }
