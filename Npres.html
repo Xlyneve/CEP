@@ -1134,12 +1134,9 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
       } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
       import {
         getAuth,
-        GoogleAuthProvider,
-        signInWithPopup,
-        signOut,
       } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-      import { signInPrescribing, finishPrescribingSignIn } from "./npres-auth.js?v=1";
+      import { signInPrescribing, restorePrescribingSession } from "./npres-auth.js?v=2";
 
       const firebaseConfig = {
         apiKey: "AIzaSyC1a4YDhJ3LAlqxIs9u5LrZ64Dp--jbIYM",
@@ -1156,7 +1153,7 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
         initializeApp(firebaseConfig, "nurse-prescribing");
       const db = getFirestore(app);
       const auth = getAuth(app);
-      const allowedEmail = "xeve06@gmail.com";
+
 
       function showPrescribingSignIn(message = "Sign in to the prescribing database to load medications.") {
         const status = document.getElementById("medicationStatus");
@@ -1172,9 +1169,7 @@ html body .med-card .mini-treatment-table:not(#treatment-ink-scope):not(#treatme
         signInButton.addEventListener("click", async () => {
           signInButton.disabled = true;
           try {
-            const hasUnsavedEdits = medicationRows.some(row => row.isEditing) ||
-              ["noteTitleInput", "noteBodyInput"].some(id => document.getElementById(id)?.value.trim());
-            if (!await signInPrescribing(auth, hasUnsavedEdits)) return;
+            await signInPrescribing(auth);
             await loadTableFromFirebase();
             await loadPanelNotes();
           } catch (error) {
@@ -2451,7 +2446,7 @@ ${
       }
 
       window.onload = async function () {
-        try { await finishPrescribingSignIn(auth); }
+        try { await restorePrescribingSession(auth); }
         catch (error) { alert(`NPress sign-in could not finish: ${error.message} (${error.code || 'sign-in-return'})`); }
 
         setupNotesPanel();
