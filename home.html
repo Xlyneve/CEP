@@ -6695,6 +6695,16 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     });
     const standaloneHomeApp = window.navigator.standalone === true
       || window.matchMedia?.('(display-mode: standalone)')?.matches === true;
+    if (standaloneHomeApp) {
+      // Keep the installed app's session, including for dynamically created links.
+      const prescribingPage = new URL('Npres.html', location.href);
+      document.addEventListener('click', event => {
+        const link = event.target.closest?.('a[target="_blank"]');
+        if (link && link.origin === prescribingPage.origin && link.pathname === prescribingPage.pathname) {
+          link.target = '_self';
+        }
+      }, true);
+    }
     candidates.push({
       key: 'link:chatgptx.html',
       label: '🤖 Questions?',
