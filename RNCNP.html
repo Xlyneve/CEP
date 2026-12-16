@@ -2406,6 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
+<link rel="stylesheet" href="./ohcon-workflow.css?v=1">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2464,7 +2465,8 @@ select option {
           </select>
         </div>
 
-        <div class="template-list" id="templateList"></div>
+        <label>Show templates <select id="templateAudienceFilter"><option value="all">All</option><option value="adult">Adult</option><option value="child">Child</option></select></label>
+<div class="template-list" id="templateList"></div>
       </aside>
 
       <main class="main">
@@ -2986,7 +2988,9 @@ select option {
             </div>
 
             <div class="note-area">
-              <textarea class="preview-box" id="output" aria-label="Editable consultation summary" placeholder="Generate a summary, then edit or paste text here."></textarea>
+              <div class="ohcon-actions"><button type="button" id="saveConsult">Save for later</button><button type="button" id="showConsults">Saved consults</button></div>
+<p id="consultStatus" role="status"></p>
+<textarea class="preview-box" id="output" aria-label="Editable consultation summary" placeholder="Generate a summary, then edit or paste text here."></textarea>
 
               <div class="divider"></div>
 
@@ -3078,9 +3082,10 @@ select option {
       </label>
     </div>
 
+      <div class="ohcon-options"><label>Applies to <select id="templateAudience"><option value="both">Both</option><option value="adult">Adult</option><option value="child">Child</option></select></label><label>Related ChatGPTx notes <input id="relatedNoteSearch" type="search" placeholder="Search by title"></label><div id="relatedNoteChoices"></div><div id="relatedNoteSelected"></div></div>
     <div class="template-meta-actions">
       <button type="button" id="templateMetaCancelBtn">Cancel</button>
-      <button type="button" id="templateMetaSaveBtn">Save</button>
+<button type="button" id="templateMetaSaveBtn">Save</button>
     </div>
   </div>
 </div>
@@ -3090,8 +3095,9 @@ select option {
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { saveAuthReturnDraft, takeAuthReturnDraft, restoreAuthReturnDraft } from './rncnp-auth-return.js?v=1';
+import { setupOhcon, audienceOf } from './ohcon-workflow.js?v=1';
 const authReturnDraft = takeAuthReturnDraft();
 
 const firebaseConfig = {
@@ -3112,6 +3118,7 @@ let provider = null;
 let firebaseReady = false;
 let currentUser = null;
 let userTemplates = [];
+let builtInOptions = new Map();
 let activeTemplateId = 'general';
 let hasUnsavedTemplateEdits = false;
 let suppressDirtyTracking = false;
@@ -3447,7 +3454,10 @@ document.addEventListener("click", (e) => {
   window.prefillDoseCalculator({ medKey, dosingType, patientType, strengthId });
 });
 function allTemplates() {
-  return [...defaultTemplates, ...userTemplates];
+  return [...defaultTemplates.map(t => {
+    const options = builtInOptions.get(t.id);
+    return options ? {...t, audience:options.audience, relatedNotes:options.relatedNotes} : t;
+  }), ...userTemplates];
 }
 
 function getActiveTemplate() {
@@ -4570,6 +4580,7 @@ patientLinks: getPatientLinks()
 }
 
 function clearForm() {
+  ohcon.detach();
   suppressDirtyTracking = true;
 
   const keptPrivateConsultNote = getPrivateNoteHtml('privateConsultNote');
@@ -4725,6 +4736,7 @@ function fillTemplatePrompts() {
 async function loadUserTemplates() {
   if (!firebaseReady || !currentUser) {
     userTemplates = [];
+    builtInOptions.clear();
     if (!allTemplates().some(t => t.id === activeTemplateId)) {
       activeTemplateId = defaultTemplates[0].id;
     }
@@ -4733,6 +4745,8 @@ async function loadUserTemplates() {
     return;
   }
 
+  const account = currentUser.uid;
+  const optionsRequest = getDocs(collection(db,'ohconTemplateOptions')).catch(error => { console.warn('Template options unavailable',error); return null; });
   try {
     const q = query(templatesRef, orderBy('updatedAt', 'desc'));
     const snap = await getDocs(q);
@@ -4767,6 +4781,9 @@ async function loadUserTemplates() {
     }
   }
 
+  const optionsSnapshot = await optionsRequest;
+  if (currentUser?.uid !== account) return;
+  if (optionsSnapshot) builtInOptions = new Map(optionsSnapshot.docs.map(entry=>[entry.id,entry.data()]));
   if (!allTemplates().some(t => t.id === activeTemplateId)) {
     activeTemplateId = defaultTemplates[0].id;
   }
@@ -4786,7 +4803,8 @@ function renderTemplates() {
     const matchesCategory = category === 'all' || t.category === category;
     const haystack = [t.title, t.desc, ...(t.tags || [])].join(' ').toLowerCase();
     const matchesTerm = !term || haystack.includes(term);
-    return matchesCategory && matchesTerm;
+    const audience = getField('templateAudienceFilter').value;
+    return matchesCategory && matchesTerm && (audience === 'all' || audienceOf(t) === 'both' || audienceOf(t) === audience);
   })
   .sort((a, b) => {
     const titleA = (a.title || '').toLowerCase();
@@ -4806,6 +4824,7 @@ function renderTemplates() {
   </div>
 
   <div class="template-tags">
+    <span class="chip">${{adult:'Adult', child:'Child', both:'Both'}[audienceOf(template)]}</span>
     ${(template.tags || []).map(tag => `<span class="chip">${escapeHtml(tag)}</span>`).join('')}
   </div>
 `;
@@ -4825,6 +4844,9 @@ function setActiveTemplate(id) {
     if (!ok) return;
   }
 
+  ohcon.detach();
+  output.value = "";
+  updateSummaryCopyButtons();
   activeTemplateId = id;
   syncHero();
 
@@ -4947,6 +4969,7 @@ function syncHero() {
   antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist);
 
   if (activeTemplateTitle) activeTemplateTitle.textContent = template.title;
+  renderRelatedNotes(template);
 
   const healthPathwaysBtn = document.getElementById('healthPathwaysBtn');
   if (healthPathwaysBtn) {
@@ -5111,7 +5134,10 @@ function promptForTemplateMeta(existing = null) {
       return;
     }
 
-    modalTitle.textContent = existing ? 'Update template details' : 'Save new template';
+    const builtIn = existing?.isBuiltIn === true;
+    modalTitle.textContent = builtIn ? 'Template options' : existing ? 'Update template details' : 'Save new template';
+    for (const input of [titleInput,categoryInput,tagsInput,healthPathwaysInput]) input.disabled = builtIn;
+    descInput.contentEditable = String(!builtIn);
 
     titleInput.value = existing?.title || '';
     categoryInput.value = existing?.category || 'viral';
@@ -5120,6 +5146,8 @@ function promptForTemplateMeta(existing = null) {
     healthPathwaysInput.value = existing?.healthPathwaysUrl || '';
     autoResizeInputTextarea(descInput);
 
+    getField('templateAudience').value = audienceOf(existing);
+    const picker = ohcon.pickNotes(existing?.relatedNotes || []);
     modal.classList.remove('hidden');
 
     setTimeout(() => {
@@ -5136,6 +5164,7 @@ function promptForTemplateMeta(existing = null) {
   closeMetaBtn?.removeEventListener('click', onCancel);
   modal.removeEventListener('click', onBackdropClick);
   document.removeEventListener('keydown', onKeyDown);
+  picker.close();
   descInput.removeEventListener('input', onDescInput);
   descInput.removeEventListener('keydown', onDescKeyDown);
 
@@ -5189,7 +5218,9 @@ function onDescKeyDown(e) {
         category: (categoryInput.value.trim() || 'viral').toLowerCase(),
         desc: formatTemplateDescHtml(descInput.innerHTML.trim()) || 'Custom consultation template.',
         tags: tagsRaw.split(',').map(t => t.trim()).filter(Boolean),
-        healthPathwaysUrl
+        healthPathwaysUrl,
+        audience: getField('templateAudience').value,
+        relatedNotes: picker.selection()
       });
     }
 
@@ -5932,6 +5963,8 @@ if (!meta) return;
     desc: meta.desc,
     tags: meta.tags,
     healthPathwaysUrl: meta.healthPathwaysUrl,
+    audience: meta.audience,
+    relatedNotes: meta.relatedNotes,
     prompts: collectPromptFields(),
     ownerUid: currentUser.uid,
     ownerEmail: currentUser.email || '',
@@ -5994,6 +6027,8 @@ async function updateCurrentTemplate() {
     desc: meta.desc,
     tags: meta.tags,
     healthPathwaysUrl: meta.healthPathwaysUrl,
+    audience: meta.audience,
+    relatedNotes: meta.relatedNotes,
     prompts: collectPromptFields(),
     updatedAt: serverTimestamp(),
     lastBackedUpAt: serverTimestamp()
@@ -6157,6 +6192,75 @@ safeAddListener(heroTemplateToggle, 'click', () => {
 });
 safeAddListener(fillTemplateBtn, 'click', fillTemplatePrompts);
 safeAddListener(clearBtn, 'click', clearForm);
+const editableConsultFields = [...new Set([...textFieldIds,...privateNoteIds,'sexMale','sexFemale','durationDays','durationWeeks','durationHours','checkAllergy','checkPenicillin','checkGuideline'])];
+const related = document.createElement('div');
+related.className = 'ohcon-actions';
+activeTemplateTitle.after(related);
+const optionsButton = document.createElement('button');
+optionsButton.type = 'button';
+optionsButton.textContent = 'Template options';
+related.before(optionsButton);
+optionsButton.onclick = async () => {
+  if (!currentUser) { alert('Sign in to OHCON to edit template options.'); return; }
+  const template = getActiveTemplate();
+  const meta = await promptForTemplateMeta(template);
+  if (!meta) return;
+  const {audience, relatedNotes} = meta;
+  try {
+    if (template.isBuiltIn) await setDoc(doc(db,'ohconTemplateOptions',template.id),
+      {audience, relatedNotes, updatedAt: serverTimestamp()}, {merge:true});
+    else await updateDoc(doc(templatesRef, template.id), {...meta, updatedAt:serverTimestamp()});
+    await loadUserTemplates();
+  } catch (error) { alert('Template options could not be saved. ' + error.message); }
+};
+function renderRelatedNotes(template) {
+  related.replaceChildren();
+  for (const note of template.relatedNotes || []) {
+    const link = document.createElement('a');
+    link.href = 'chatgptx.html#' + new URLSearchParams({cepId:note.id});
+    link.textContent = note.title; link.target = '_blank'; link.rel = 'noopener';
+    related.append(link);
+  }
+}
+getField('templateAudienceFilter').onchange = renderTemplates;
+const ohcon = setupOhcon({
+  notesDb: () => currentUser ? db : null,
+  activeTemplate: getActiveTemplate,
+  snapshot: () => ({
+    fields:Object.fromEntries(editableConsultFields.flatMap(id => {
+      const el=getField(id); if (!el) return [];
+      const value=el.type==='checkbox'||el.type==='radio' ? el.checked : el.isContentEditable ? el.innerHTML : el.value ?? '';
+      return [[id,value]];
+    })),
+    checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
+    patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition() || null,
+    regular:getField('prRegular')?.classList.contains('active') || false,
+    irregular:getField('prIrregular')?.classList.contains('active') || false
+  }),
+  summary: () => output.value.trim() || buildSummaryText(),
+  restore: draft => {
+    activeTemplateId = allTemplates().some(t=>t.id===draft.templateId) ? draft.templateId : defaultTemplates[0].id;
+    suppressDirtyTracking = true;
+    try {
+      syncHero(); fillTemplatePrompts();
+      for (const [id,value] of Object.entries(draft.form.fields)) {
+        if (!editableConsultFields.includes(id)) continue;
+        const el=getField(id); if (!el) continue;
+        if (typeof value==='boolean') el.checked=value;
+        else if(el.isContentEditable) window.CEPSecurity.setHTML(el,value);
+        else el.value=value;
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      for (const id of checklistIds) setChecklistItems(id,draft.form.checklists[id] || []);
+      renderPatientLinks(draft.form.patientLinks || []);
+      if(draft.form.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,draft.form.antibiotic,true);
+      for (const [id,active] of [['prRegular',draft.form.regular],['prIrregular',draft.form.irregular]]) getField(id)?.classList.toggle('active',!!active);
+      output.value=draft.summary;
+      autoGrowTextarea(output); updateSummaryCopyButtons(); renderTemplates();
+      hasUnsavedTemplateEdits=false;
+    } finally { suppressDirtyTracking=false; }
+  }
+});
 safeAddListener(generateBtn, 'click', generateSummary);
 safeAddListener(floatingGenerateBtn, 'click', generateSummary);
 safeAddListener(output, 'input', updateSummaryCopyButtons);
