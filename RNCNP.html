@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=6">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=7">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -3637,8 +3637,14 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && document.getElementById('referenceDrawer')?.classList.contains('open')) closeHealthPathways();
 });
 
-const NOTES_URL = 'https://xlyneve.github.io/CEP/chatgptx.html';
+const NOTES_URL = 'chatgptx.html';
 const NPRES_URL = 'Npres.html';
+
+function linkedNoteUrl(note) {
+  const params = new URLSearchParams({ cepId: note.id });
+  // The query forces the iframe to reload when switching between notes.
+  return NOTES_URL + '?' + params + '#' + params;
+}
 
 function openRightDrawer(title, url) {
   const frame = document.getElementById('notesFrame');
@@ -3664,7 +3670,36 @@ function openRightDrawer(title, url) {
 }
 
 function openNotesDrawer() {
-  openRightDrawer('Notes', NOTES_URL);
+  const notes = (getActiveTemplate()?.relatedNotes || []).filter(note => note?.id && note?.title);
+  if (notes.length < 2) {
+    const note = notes[0];
+    openRightDrawer(note?.title || 'ChatGPTx', note ? linkedNoteUrl(note) : NOTES_URL);
+    return;
+  }
+  const picker = document.createElement('dialog');
+  picker.className = 'ohcon-dialog';
+  picker.setAttribute('aria-label', 'Choose a ChatGPTx note');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Linked ChatGPTx notes';
+  picker.append(heading);
+  for (const note of notes) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.textContent = note.title;
+    option.onclick = () => {
+      picker.close();
+      openRightDrawer(note.title, linkedNoteUrl(note));
+    };
+    picker.append(option);
+  }
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  cancel.onclick = () => picker.close();
+  picker.append(cancel);
+  picker.addEventListener('close', () => picker.remove(), {once:true});
+  document.body.append(picker);
+  picker.showModal();
 }
 
 function openNpresDrawer() {
@@ -6246,7 +6281,7 @@ function renderRelatedNotes(template) {
   related.replaceChildren();
   for (const note of template.relatedNotes || []) {
     const link = document.createElement('a');
-    link.href = 'chatgptx.html#' + new URLSearchParams({cepId:note.id});
+    link.href = linkedNoteUrl(note);
     link.textContent = note.title; link.target = '_blank'; link.rel = 'noopener';
     related.append(link);
   }
