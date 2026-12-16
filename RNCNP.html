@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=5">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=6">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2986,7 +2986,7 @@ select option {
           <div class="card full">
             <div class="section-header">
               <div>
-                <div class="section-heading">11. Generated consultation summary</div>
+                <div class="section-heading" id="consultSummaryHeading" tabindex="-1">11. Generated consultation summary</div>
                 <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Generating again replaces this text.</div>
               </div>
               <div class="badge-row">
@@ -3019,6 +3019,7 @@ select option {
     <button class="floating-healthpathways" id="healthPathwaysBtn" type="button" title="Open HealthPathways" aria-label="Open HealthPathways"><img class="floating-site-icon" src="healthpathways-favicon.png" alt="" aria-hidden="true"></button>
     <button class="floating-notes" id="summaryNotesBtn" type="button" title="Open Notes">💬</button>
     <button class="floating-generate" id="floatingGenerateBtn" title="Generate summary">📋</button>
+    <button type="button" id="jumpConsult" aria-label="Jump to generated summary" aria-controls="consultSummaryHeading" title="Jump to generated summary">↓</button>
 
 <div id="doseEditModal" class="dose-modal hidden">
   <div class="dose-modal-card">
@@ -6313,6 +6314,35 @@ const ohcon = setupOhcon({
   }
 });
 safeAddListener(floatingGenerateBtn, 'click', generateSummary);
+const jumpConsult = getField('jumpConsult');
+const summaryHeading = getField('consultSummaryHeading');
+const consultMain = document.querySelector('.main');
+const desktopScroller = matchMedia('(min-width: 1181px)');
+let jumpToTop = false;
+function updateConsultJump() {
+  const frame = desktopScroller.matches ? consultMain : document.scrollingElement;
+  const top = desktopScroller.matches ? frame.getBoundingClientRect().top : 0;
+  const nearEnd = frame.scrollTop > 0 && frame.scrollHeight - frame.scrollTop - frame.clientHeight < 32;
+  jumpToTop = nearEnd || summaryHeading.getBoundingClientRect().top < top + Math.min(180, frame.clientHeight / 3);
+  const label = jumpToTop ? 'Jump to top of consultation' : 'Jump to generated summary';
+  jumpConsult.textContent = jumpToTop ? '↑' : '↓';
+  jumpConsult.setAttribute('aria-label', label);
+  jumpConsult.title = label;
+  jumpConsult.setAttribute('aria-controls', jumpToTop ? 'templateAudienceFilter' : summaryHeading.id);
+}
+jumpConsult.onclick = () => {
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  if (jumpToTop) {
+    (desktopScroller.matches ? consultMain : window).scrollTo({top:0, behavior});
+  } else {
+    summaryHeading.scrollIntoView({block:'start', behavior});
+  }
+};
+window.addEventListener('scroll', updateConsultJump, {passive:true});
+consultMain.addEventListener('scroll', updateConsultJump, {passive:true});
+window.addEventListener('resize', updateConsultJump);
+new ResizeObserver(updateConsultJump).observe(consultMain.querySelector('.consultation-grid'));
+updateConsultJump();
 safeAddListener(output, 'input', updateSummaryCopyButtons);
 safeAddListener(copyEvolutionBtn, 'click', copyOutput);
 safeAddListener(printBtn, 'click', printFilledTemplate);
