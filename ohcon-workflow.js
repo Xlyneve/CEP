@@ -62,6 +62,7 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore,
   button(dialog,'New consult',beginConsult);
   button(dialog,'Close',()=>dialog.close());
   const list=dialog.querySelector('div'), status=dialog.querySelector('p');
+  const deletedDraftIds = new Set();
 
   async function drafts() {
     const ready = await window.CEP_AUTH_READY;
@@ -75,9 +76,10 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore,
     status.textContent='Loading…';
     try {
       const entries=await getDocs(query(await drafts(),orderBy('updatedAt','desc')));
-      status.textContent=entries.empty?'No saved consults.':'';
       for(const entry of entries.docs) {
+        if (deletedDraftIds.has(entry.id)) continue;
         const row=document.createElement('section');
+        row.dataset.draftId=entry.id;
         const draft=entry.data();
         const name=document.createElement('strong');
         const audience = {adult:'Adult',child:'Child',both:'Both'}[draft.form?.audience];
@@ -107,13 +109,29 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore,
         button(row,'Delete',async()=>{
           if(saving) throw Error('Wait for the current consult to finish saving.');
           if(!confirm('Delete this saved consult from all devices?'))return;
-          await deleteDoc(entry.ref);
+          copyStatus.textContent='Deleting…';
+          try {
+            await deleteDoc(entry.ref);
+          } catch {
+            copyStatus.textContent='Could not delete this consult. Try again.';
+            return;
+          }
+          deletedDraftIds.add(entry.id);
           if(current?.id===entry.id)setCurrent(null);
-          await refresh();
+          for (const visibleRow of list.children) {
+            if (visibleRow.dataset.draftId === entry.id) {
+              visibleRow.remove();
+              break;
+            }
+          }
+          if (status.textContent !== 'Loading…') {
+            status.textContent = list.childElementCount ? 'Consult deleted.' : 'Consult deleted. No saved consults.';
+          }
         });
         row.append(copyStatus);
         list.append(row);
       }
+      status.textContent=list.childElementCount?'':'No saved consults.';
     } catch(error) { status.textContent=error.message; }
   }
   document.getElementById('showConsults').onclick=()=>{dialog.showModal();void refresh();};
