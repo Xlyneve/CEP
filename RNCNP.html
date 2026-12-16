@@ -5176,7 +5176,7 @@ async function signOutUser() {
   }
 }
 
-function promptForTemplateMeta(existing = null) {
+function promptForTemplateMeta(existing = null, { updating = false } = {}) {
   return new Promise(resolve => {
     const modal = document.getElementById('templateMetaModal');
     const modalTitle = document.getElementById('templateMetaModalTitle');
@@ -5207,8 +5207,13 @@ function promptForTemplateMeta(existing = null) {
     healthPathwaysInput.value = existing?.healthPathwaysUrl || '';
     autoResizeInputTextarea(descInput);
 
-    getField('templateAudience').value = templateAudience;
-    getField('templateAudience').disabled = Boolean(existing);
+    const audienceInput = getField('templateAudience');
+    const combined = document.createElement('option');
+    combined.value = 'adult-child';
+    combined.textContent = 'Adult and Child';
+    if (updating) audienceInput.append(combined);
+    audienceInput.value = templateAudience;
+    audienceInput.disabled = Boolean(existing) && !updating;
     const picker = ohcon.pickNotes(existing?.relatedNotes || []);
     modal.classList.remove('hidden');
 
@@ -5227,6 +5232,7 @@ function promptForTemplateMeta(existing = null) {
   modal.removeEventListener('click', onBackdropClick);
   document.removeEventListener('keydown', onKeyDown);
   picker.close();
+  combined.remove();
   descInput.removeEventListener('input', onDescInput);
   descInput.removeEventListener('keydown', onDescKeyDown);
 
@@ -6073,13 +6079,20 @@ async function updateCurrentTemplate() {
     return;
   }
 
+  const meta = await promptForTemplateMeta(template, { updating: true });
+  if (!meta) return;
+  const targetLabel = {adult:'Adult', child:'Child', both:'Both (shared)', 'adult-child':'Adult and Child'}[meta.audience];
+  const targets = meta.audience === 'adult-child' ? ['adult', 'child'] : [meta.audience];
   const ok = await templateMessage('Update template?',
-    `Update the ${templateAudience === "both" ? "Both" : templateAudience === "adult" ? "Adult" : "Child"} version of this template?\n\nTemplate: ${template.title}\n\nA backup copy will be saved first.`, 'Continue'
+    `Save the current notes and linked references to ${targetLabel} for ${template.title}? This replaces the selected version or versions. A backup will be saved first.`, 'Update'
   );
   if (!ok) return;
-
-  const meta = await promptForTemplateMeta(template);
-  if (!meta) return;
+  const prompts = collectPromptFields();
+  const versionUpdates = {};
+  for (const target of targets) {
+    versionUpdates['audienceVersions.' + target + '.prompts'] = prompts;
+    versionUpdates['audienceVersions.' + target + '.relatedNotes'] = meta.relatedNotes;
+  }
 
   await addDoc(collection(db, 'consultationTemplateBackups'), {
     templateId: template.id,
@@ -6104,19 +6117,19 @@ async function updateCurrentTemplate() {
     desc: meta.desc,
     tags: meta.tags,
     healthPathwaysUrl: meta.healthPathwaysUrl,
-    ["audienceVersions."+templateAudience+".relatedNotes"]: meta.relatedNotes,
-    ["audienceVersions."+templateAudience+".prompts"]: collectPromptFields(),
-    ...(templateAudience === "both" ? {prompts:collectPromptFields(), relatedNotes:meta.relatedNotes} : {}),
+    ...versionUpdates,
+    ...(meta.audience === 'both' ? {prompts, relatedNotes:meta.relatedNotes} : {}),
     updatedAt: serverTimestamp(),
     lastBackedUpAt: serverTimestamp()
   });
 
+  const stillOpen = activeTemplateId === template.id;
+  if (stillOpen && !targets.includes(templateAudience)) setAudienceSwitch(targets[0]);
   await loadUserTemplates();
-  activeTemplateId = template.id;
   syncHero();
   renderTemplates();
   hasUnsavedTemplateEdits = false;
-  await templateMessage('Template updated', meta.title + ' · ' + ({adult:'Adult',child:'Child',both:'Both'}[templateAudience]) + ' saved.');
+  await templateMessage('Template updated', meta.title + ' · ' + targetLabel + ' saved.');
   }
 
 async function deleteCurrentTemplate() {
