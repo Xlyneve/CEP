@@ -2356,7 +2356,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=28">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=29">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2422,6 +2422,7 @@ select option {
         </div>
 
 
+<p id="templateLoadStatus" role="status" hidden></p>
 <div class="template-list" id="templateList"></div>
       </aside>
 
@@ -4766,7 +4767,10 @@ function fillTemplatePrompts({keepCriteria = false} = {}) {
 }
 
 async function loadUserTemplates() {
+  const status = getField('templateLoadStatus');
   if (!firebaseReady || !currentUser) {
+    status.hidden = false;
+    status.textContent = firebaseReady ? 'Sign in to OHCON to load your saved templates.' : 'Saved templates are unavailable. Built-in templates are still available.';
     userTemplates = [];
     builtInOptions.clear();
     if (!allTemplates().some(t => t.id === activeTemplateId)) {
@@ -4778,7 +4782,16 @@ async function loadUserTemplates() {
   }
 
   const account = currentUser.uid;
-  const optionsRequest = getDocs(collection(db,'ohconTemplateOptions')).catch(error => { console.warn('Template options unavailable',error); return null; });
+  status.hidden = false;
+  status.textContent = 'Loading saved templates…';
+  // Optional built-in settings should never hold up the saved template list.
+  void getDocs(collection(db,'ohconTemplateOptions')).then(snapshot => {
+    if (currentUser?.uid !== account) return;
+    builtInOptions = new Map(snapshot.docs.map(entry => [entry.id,entry.data()]));
+    renderTemplates();
+    syncHero();
+  }).catch(error => console.warn('Template options unavailable', error));
+  let loaded = true;
   try {
     const q = query(templatesRef, orderBy('updatedAt', 'desc'));
     const snap = await getDocs(q);
@@ -4809,13 +4822,21 @@ async function loadUserTemplates() {
 
     } catch (innerErr) {
       console.warn('Firestore fallback load also failed. Showing built-in templates only.', innerErr);
-      userTemplates = [];
+      loaded = false;
     }
   }
 
-  const optionsSnapshot = await optionsRequest;
   if (currentUser?.uid !== account) return;
-  if (optionsSnapshot) builtInOptions = new Map(optionsSnapshot.docs.map(entry=>[entry.id,entry.data()]));
+  status.hidden = loaded;
+  status.replaceChildren();
+  if (!loaded) {
+    status.append('Could not load saved templates. ');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Retry';
+    retry.onclick = () => void loadUserTemplates();
+    status.append(retry);
+  }
   if (!allTemplates().some(t => t.id === activeTemplateId)) {
     activeTemplateId = defaultTemplates[0].id;
   }
