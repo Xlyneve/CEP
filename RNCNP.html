@@ -2470,10 +2470,10 @@ select option {
       </aside>
 
       <main class="main">
-        <div class="ohcon-audience" id="templateAudienceFilter" role="group" aria-label="Filter templates by patient age">
+        <div class="ohcon-audience" id="templateAudienceFilter" role="group" aria-label="Consultation template version">
           <button type="button" value="adult" aria-pressed="false">Adult</button>
           <button type="button" value="child" aria-pressed="false">Child</button>
-          <button type="button" value="both" aria-pressed="true" title="Show adult and child templates">Both</button>
+          <button type="button" value="both" aria-pressed="true" title="Load the shared version">Both</button>
         </div>
         <section class="hero">
           <div class="hero-top">
@@ -3127,6 +3127,7 @@ let currentUser = null;
 let userTemplates = [];
 let builtInOptions = new Map();
 let activeTemplateId = 'general';
+let templateAudience = 'both';
 let hasUnsavedTemplateEdits = false;
 let suppressDirtyTracking = false;
 
@@ -3468,7 +3469,14 @@ function allTemplates() {
 }
 
 function getActiveTemplate() {
-  return allTemplates().find(t => t.id === activeTemplateId) || allTemplates()[0] || null;
+  const templates = allTemplates();
+  const template = templates.find(t => t.id === activeTemplateId) || templates[0];
+  if (!template) return null;
+  const version = template.audienceVersions?.[templateAudience];
+  const shared = template.audienceVersions?.both;
+  const useLegacy = audienceOf(template) === 'both' || audienceOf(template) === templateAudience;
+  return {...template, prompts:version?.prompts ?? shared?.prompts ?? (useLegacy ? template.prompts : {}),
+    relatedNotes:version?.relatedNotes ?? shared?.relatedNotes ?? (useLegacy ? template.relatedNotes : [])};
 }
 
 function escapeHtml(str) {
@@ -4810,8 +4818,7 @@ function renderTemplates() {
     const matchesCategory = category === 'all' || t.category === category;
     const haystack = [t.title, t.desc, ...(t.tags || [])].join(' ').toLowerCase();
     const matchesTerm = !term || haystack.includes(term);
-    const audience = templateAudience;
-    return matchesCategory && matchesTerm && (audience === 'both' || audienceOf(t) === 'both' || audienceOf(t) === audience);
+    return matchesCategory && matchesTerm;
   })
   .sort((a, b) => {
     const titleA = (a.title || '').toLowerCase();
@@ -4977,7 +4984,9 @@ function syncHero() {
 
   if (activeTemplateTitle) activeTemplateTitle.textContent = template.title;
   renderRelatedNotes(template);
-  getField("activeTemplateAudience").textContent = {adult:"Adult",child:"Child",both:"Both"}[audienceOf(template)];
+  const found = template.audienceVersions?.[templateAudience]?.prompts || audienceOf(template) === templateAudience;
+  const label = {adult:"Adult",child:"Child",both:"Both"}[templateAudience];
+  getField("activeTemplateAudience").textContent = templateAudience !== "both" && !found ? label + (template.audienceVersions?.both || audienceOf(template) === "both" ? " · shared defaults" : " · no notes saved") : label;
 
   const healthPathwaysBtn = document.getElementById('healthPathwaysBtn');
   if (healthPathwaysBtn) {
@@ -5072,7 +5081,7 @@ async function signInUser() {
       if (primaryAuth.config?.authDomain === location.host) {
         try {
           saveAuthReturnDraft({
-            templateId:activeTemplateId, dirty:hasUnsavedTemplateEdits,
+            templateId:activeTemplateId, audience:templateAudience, dirty:hasUnsavedTemplateEdits,
             checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
             patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
             regular:getField('prRegular')?.classList.contains('active'),
@@ -5154,7 +5163,8 @@ function promptForTemplateMeta(existing = null) {
     healthPathwaysInput.value = existing?.healthPathwaysUrl || '';
     autoResizeInputTextarea(descInput);
 
-    getField('templateAudience').value = audienceOf(existing);
+    getField('templateAudience').value = templateAudience;
+    getField('templateAudience').disabled = Boolean(existing);
     const picker = ohcon.pickNotes(existing?.relatedNotes || []);
     modal.classList.remove('hidden');
 
@@ -5971,9 +5981,10 @@ if (!meta) return;
     desc: meta.desc,
     tags: meta.tags,
     healthPathwaysUrl: meta.healthPathwaysUrl,
-    audience: meta.audience,
-    relatedNotes: meta.relatedNotes,
-    prompts: collectPromptFields(),
+    audience: "both",
+    relatedNotes: meta.audience === "both" ? meta.relatedNotes : [],
+    prompts: meta.audience === "both" ? collectPromptFields() : {},
+    audienceVersions: { [meta.audience]: {prompts: collectPromptFields(), relatedNotes: meta.relatedNotes} },
     ownerUid: currentUser.uid,
     ownerEmail: currentUser.email || '',
     createdAt: serverTimestamp(),
@@ -5982,6 +5993,7 @@ if (!meta) return;
 
   const docRef = await addDoc(templatesRef, payload);
   activeTemplateId = docRef.id;
+  setAudienceSwitch(meta.audience);
   await loadUserTemplates();
   hasUnsavedTemplateEdits = false;
   alert('Template saved.');
@@ -6006,7 +6018,7 @@ async function updateCurrentTemplate() {
   }
 
   const ok = confirm(
-    `Update this template?\n\nTemplate: ${template.title}\n\nA backup copy will be saved first.`
+    `Update the ${templateAudience === "both" ? "Both" : templateAudience === "adult" ? "Adult" : "Child"} version of this template?\n\nTemplate: ${template.title}\n\nA backup copy will be saved first.`
   );
   if (!ok) return;
 
@@ -6023,7 +6035,8 @@ async function updateCurrentTemplate() {
       desc: template.desc || '',
       tags: template.tags || [],
       healthPathwaysUrl: template.healthPathwaysUrl || '',
-      prompts: template.prompts || {},
+      prompts: allTemplates().find(t=>t.id===template.id)?.prompts || {},
+      audienceVersions: template.audienceVersions || {},
       ownerUid: template.ownerUid || currentUser.uid || '',
       ownerEmail: template.ownerEmail || currentUser.email || ''
     }
@@ -6035,9 +6048,9 @@ async function updateCurrentTemplate() {
     desc: meta.desc,
     tags: meta.tags,
     healthPathwaysUrl: meta.healthPathwaysUrl,
-    audience: meta.audience,
-    relatedNotes: meta.relatedNotes,
-    prompts: collectPromptFields(),
+    ["audienceVersions."+templateAudience+".relatedNotes"]: meta.relatedNotes,
+    ["audienceVersions."+templateAudience+".prompts"]: collectPromptFields(),
+    ...(templateAudience === "both" ? {prompts:collectPromptFields(), relatedNotes:meta.relatedNotes} : {}),
     updatedAt: serverTimestamp(),
     lastBackedUpAt: serverTimestamp()
   });
@@ -6212,7 +6225,11 @@ optionsButton.onclick = async () => {
   try {
     if (template.isBuiltIn) await setDoc(doc(db,'ohconTemplateOptions',template.id),
       {audience, relatedNotes, updatedAt: serverTimestamp()}, {merge:true});
-    else await updateDoc(doc(templatesRef, template.id), {...meta, updatedAt:serverTimestamp()});
+    else {
+      const {audience: ignoredAudience, relatedNotes: ignoredNotes, ...details} = meta;
+      await updateDoc(doc(templatesRef, template.id), {...details,
+        ["audienceVersions."+templateAudience+".relatedNotes"]: relatedNotes, updatedAt:serverTimestamp()});
+    }
     await loadUserTemplates();
   } catch (error) { alert('Template options could not be saved. ' + error.message); }
 };
@@ -6225,21 +6242,28 @@ function renderRelatedNotes(template) {
     related.append(link);
   }
 }
-let templateAudience = 'both';
+function setAudienceSwitch(audience) {
+  templateAudience = ['adult','child'].includes(audience) ? audience : 'both';
+  for (const button of getField('templateAudienceFilter').querySelectorAll('button'))
+    button.setAttribute('aria-pressed', String(button.value === templateAudience));
+}
 for (const button of getField('templateAudienceFilter').querySelectorAll('button')) {
   button.onclick = () => {
-    templateAudience = button.value;
-    for (const option of button.parentElement.querySelectorAll('button')) {
-      option.setAttribute('aria-pressed', String(option === button));
-    }
-    renderTemplates();
-    window.CEPTemplateSidebar?.open();
+    if (button.value === templateAudience) return;
+    if ((hasUnsavedTemplateEdits || output.value.trim()) &&
+        !confirm('Switch versions and replace the open form? Save your template changes or consult first if you need them.')) return;
+    ohcon.detach();
+    setAudienceSwitch(button.value);
+    suppressDirtyTracking = true;
+    try { syncHero(); fillTemplatePrompts(); hasUnsavedTemplateEdits = false; }
+    finally { suppressDirtyTracking = false; }
   };
 }
 const ohcon = setupOhcon({
   notesDb: () => currentUser ? db : null,
   activeTemplate: getActiveTemplate,
   snapshot: () => ({
+    audience:templateAudience,
     fields:Object.fromEntries(editableConsultFields.flatMap(id => {
       const el=getField(id); if (!el) return [];
       const value=el.type==='checkbox'||el.type==='radio' ? el.checked : el.isContentEditable ? el.innerHTML : el.value ?? '';
@@ -6252,6 +6276,7 @@ const ohcon = setupOhcon({
   }),
   summary: () => output.value.trim() || buildSummaryText(),
   restore: draft => {
+    setAudienceSwitch(draft.form.audience);
     activeTemplateId = allTemplates().some(t=>t.id===draft.templateId) ? draft.templateId : defaultTemplates[0].id;
     suppressDirtyTracking = true;
     try {
@@ -6326,6 +6351,7 @@ if (firebaseReady) {
 
 if (authReturnDraft) {
   const saved = authReturnDraft.extra || {};
+  setAudienceSwitch(saved.audience);
   if (allTemplates().some(template=>template.id===saved.templateId)) activeTemplateId=saved.templateId;
   for (const id of checklistIds) if (Array.isArray(saved.checklists?.[id])) setChecklistItems(id,saved.checklists[id]);
   if (Array.isArray(saved.patientLinks)) renderPatientLinks(saved.patientLinks);
