@@ -60,5 +60,5 @@
   if(topbar)new MutationObserver(syncHeader).observe(topbar,{attributes:true,attributeFilter:['class']});
   narrow.addEventListener('change',()=>close(false));mobile.addEventListener('change',()=>{sync();syncHeader();});
   window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('scroll',fit,{passive:true});
-  window.CEPTemplateSidebar={close};sync();syncHeader();
+  window.CEPTemplateSidebar={open,close};sync();syncHeader();
 })();

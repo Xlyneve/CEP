@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=1">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=2">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2465,17 +2465,23 @@ select option {
           </select>
         </div>
 
-        <label>Show templates <select id="templateAudienceFilter"><option value="all">All</option><option value="adult">Adult</option><option value="child">Child</option></select></label>
+
 <div class="template-list" id="templateList"></div>
       </aside>
 
       <main class="main">
+        <div class="ohcon-audience" id="templateAudienceFilter" role="group" aria-label="Filter templates by patient age">
+          <button type="button" value="adult" aria-pressed="false">Adult</button>
+          <button type="button" value="child" aria-pressed="false">Child</button>
+          <button type="button" value="both" aria-pressed="true" title="Show adult and child templates">Both</button>
+        </div>
         <section class="hero">
           <div class="hero-top">
            <div>
   <div class="hero-template-info" id="heroTemplateInfo">
   <div class="hero-template-top">
-    <div class="hero-template-label">Template description</div>
+    <div class="hero-template-label">Template description <span id="activeTemplateAudience"></span></div>
+    <button type="button" id="editTemplateDescription">Edit</button>
     <button type="button" class="hero-template-toggle" id="heroTemplateToggle" title="Show more">
       ˅
     </button>
@@ -2484,6 +2490,7 @@ select option {
   <div class="hero-template-desc collapsed" id="activeTemplateDesc">
     Flexible all-purpose assessment structure for common acute presentations.
   </div>
+  <div class="ohcon-actions" id="relatedTemplateNotes"></div>
 </div>
 </div>
 		   </div>
@@ -4803,8 +4810,8 @@ function renderTemplates() {
     const matchesCategory = category === 'all' || t.category === category;
     const haystack = [t.title, t.desc, ...(t.tags || [])].join(' ').toLowerCase();
     const matchesTerm = !term || haystack.includes(term);
-    const audience = getField('templateAudienceFilter').value;
-    return matchesCategory && matchesTerm && (audience === 'all' || audienceOf(t) === 'both' || audienceOf(t) === audience);
+    const audience = templateAudience;
+    return matchesCategory && matchesTerm && (audience === 'both' || audienceOf(t) === 'both' || audienceOf(t) === audience);
   })
   .sort((a, b) => {
     const titleA = (a.title || '').toLowerCase();
@@ -4970,6 +4977,7 @@ function syncHero() {
 
   if (activeTemplateTitle) activeTemplateTitle.textContent = template.title;
   renderRelatedNotes(template);
+  getField("activeTemplateAudience").textContent = {adult:"Adult",child:"Child",both:"Both"}[audienceOf(template)];
 
   const healthPathwaysBtn = document.getElementById('healthPathwaysBtn');
   if (healthPathwaysBtn) {
@@ -6193,13 +6201,8 @@ safeAddListener(heroTemplateToggle, 'click', () => {
 safeAddListener(fillTemplateBtn, 'click', fillTemplatePrompts);
 safeAddListener(clearBtn, 'click', clearForm);
 const editableConsultFields = [...new Set([...textFieldIds,...privateNoteIds,'sexMale','sexFemale','durationDays','durationWeeks','durationHours','checkAllergy','checkPenicillin','checkGuideline'])];
-const related = document.createElement('div');
-related.className = 'ohcon-actions';
-activeTemplateTitle.after(related);
-const optionsButton = document.createElement('button');
-optionsButton.type = 'button';
-optionsButton.textContent = 'Template options';
-related.before(optionsButton);
+const related = getField('relatedTemplateNotes');
+const optionsButton = getField('editTemplateDescription');
 optionsButton.onclick = async () => {
   if (!currentUser) { alert('Sign in to OHCON to edit template options.'); return; }
   const template = getActiveTemplate();
@@ -6222,7 +6225,17 @@ function renderRelatedNotes(template) {
     related.append(link);
   }
 }
-getField('templateAudienceFilter').onchange = renderTemplates;
+let templateAudience = 'both';
+for (const button of getField('templateAudienceFilter').querySelectorAll('button')) {
+  button.onclick = () => {
+    templateAudience = button.value;
+    for (const option of button.parentElement.querySelectorAll('button')) {
+      option.setAttribute('aria-pressed', String(option === button));
+    }
+    renderTemplates();
+    window.CEPTemplateSidebar?.open();
+  };
+}
 const ohcon = setupOhcon({
   notesDb: () => currentUser ? db : null,
   activeTemplate: getActiveTemplate,
@@ -6648,7 +6661,7 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 <style>
   textarea#output.preview-box { line-height: 1.2; }
 </style>
-<script src="template-sidebar.js?v=20261212-no-keyboard"></script>
+<script src="template-sidebar.js?v=20261216-audience"></script>
 <script src="rncnp-mobile-tools.js?v=1"></script>
 </body>
 </html>
