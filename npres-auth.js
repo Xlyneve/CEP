@@ -31,6 +31,32 @@ const firebaseConfig = {
   measurementId: "G-540TZ8HK1G",
 };
 
+async function requestSession(primary, status) {
+  const idToken = await primary.getIdToken();
+  for (const delay of [0, 1200, 3200]) {
+    if (delay) {
+      status.textContent = 'Reconnecting to CEP…';
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+    if (window.CEP_FIREBASE_AUTH.currentUser?.uid !== primary.uid) throw Error('CEP session changed.');
+    let response;
+    try {
+      response = await fetch('https://us-central1-cepx-f9d2a.cloudfunctions.net/npresSession', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + idToken },
+        cache: 'no-store', redirect: 'error', credentials: 'omit',
+        referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000)
+      });
+    } catch (error) {
+      // A throttled cross-origin preflight surfaces as a network error.
+      if (error.name === 'TypeError' && navigator.onLine) continue;
+      throw error;
+    }
+    if (response.ok) return response.json();
+    if (![429, 502, 503, 504].includes(response.status)) break;
+  }
+  throw Error('NPress session unavailable');
+}
+
 export async function prescribingDatabase(status) {
   const app = getApps().find(candidate => candidate.name === 'nurse-prescribing') ||
     initializeApp(firebaseConfig, 'nurse-prescribing');
@@ -41,14 +67,7 @@ export async function prescribingDatabase(status) {
   if (!primary) throw Error('Please reopen CEP and sign in.');
   if (!auth.currentUser) {
     try {
-      const idToken = await primary.getIdToken();
-      const response = await fetch('https://us-central1-cepx-f9d2a.cloudfunctions.net/npresSession', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + idToken },
-        cache: 'no-store', redirect: 'error', credentials: 'omit',
-        referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(25000)
-      });
-      if (!response.ok) throw Error('NPress session unavailable');
-      const { token } = await response.json();
+      const { token } = await requestSession(primary, status);
       await signInWithCustomToken(auth, token);
     } catch {
       status.textContent = 'Automatic sign-in unavailable. ';
