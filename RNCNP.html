@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=2">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=3">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2482,7 +2482,7 @@ select option {
   <div class="hero-template-top">
     <div class="hero-template-label">Template description <span id="activeTemplateAudience"></span></div>
     <button type="button" id="editTemplateDescription">Edit</button>
-    <button type="button" class="hero-template-toggle" id="heroTemplateToggle" title="Show more">
+    <button type="button" class="hero-template-toggle" id="heroTemplateToggle" aria-controls="activeTemplateDesc" aria-expanded="false" aria-label="Expand template description">
       ˅
     </button>
   </div>
@@ -5007,7 +5007,7 @@ if (activeTemplateDesc) {
   activeTemplateDesc.classList.add('collapsed');
   activeTemplateDesc.scrollTop = 0;
 }
-if (heroTemplateToggle) heroTemplateToggle.textContent = '˅';
+updateDescriptionToggle();
   
   deleteBtn.style.display = template.isBuiltIn ? 'none' : (currentUser ? 'inline-flex' : 'none');
   editBtn.style.display = template.isBuiltIn ? 'none' : (currentUser ? 'inline-flex' : 'none');
@@ -6202,6 +6202,15 @@ safeAddListener(searchInput, 'input', () => {
   templateSearchTimer = setTimeout(renderTemplates, 120);
 });
 safeAddListener(categoryFilter, 'change', renderTemplates);
+function updateDescriptionToggle() {
+  const expanded = heroTemplateInfo.classList.contains('expanded');
+  const label = expanded ? 'Collapse template description' : 'Expand template description';
+  heroTemplateToggle.setAttribute('aria-expanded', String(expanded));
+  heroTemplateToggle.setAttribute('aria-label', label);
+  heroTemplateToggle.title = label;
+  heroTemplateToggle.hidden = !expanded && activeTemplateDesc.scrollHeight <= activeTemplateDesc.clientHeight + 1;
+}
+new ResizeObserver(updateDescriptionToggle).observe(activeTemplateDesc);
 safeAddListener(heroTemplateToggle, 'click', () => {
   if (!heroTemplateInfo || !activeTemplateDesc) return;
 
@@ -6210,6 +6219,7 @@ safeAddListener(heroTemplateToggle, 'click', () => {
   if (!isExpanded) {
     activeTemplateDesc.scrollTop = 0;
   }
+  updateDescriptionToggle();
 });
 safeAddListener(fillTemplateBtn, 'click', fillTemplatePrompts);
 safeAddListener(clearBtn, 'click', clearForm);
