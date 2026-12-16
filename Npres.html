@@ -14,7 +14,7 @@
       rel="modulepreload"
       href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"
     />
-    <script src="auth-guard.js?v=20260823-8"></script>
+    <script src="auth-guard.js?v=20261216-npres"></script>
     <script src="security.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -338,7 +338,7 @@
 
       #addCardBtn {
         position: relative;
-        left: 24px;
+        left: 0;
         width: 42px;
         height: 42px;
         padding: 0;
@@ -970,6 +970,41 @@
 
       /* Keep mobile cards on the active palette even when a shared theme
          uses high-specificity overrides for generic cards. */
+      @layer npres-tools {
+        #medTools {
+          position: sticky; top: env(safe-area-inset-top, 0px); z-index: 600;
+          display: grid !important; grid-template-columns: minmax(0,1fr) auto auto auto;
+          align-items: center !important; padding: 8px !important; border-radius: 16px; gap: 6px !important;
+          background: var(--cep-card-surface, var(--quick-panel, #f9f7f4)) !important;
+          backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+          box-shadow: 0 3px 14px #15101819;
+        }
+        #medTools input { min-width:0; width:100%; box-sizing:border-box; font-size:16px !important; }
+        #medTools :is(input,button) {
+          color:var(--quick-ink,var(--theme-ink)) !important;
+          background:var(--clinical-field,var(--quick-field,#fff)) !important;
+          border-color:var(--clinical-edge,var(--morning-fog)) !important;
+        }
+        #medTools input::placeholder { color:currentColor !important; opacity:.72; }
+        #medTools button { width:auto !important; min-height:40px; padding:6px 12px; }
+        .med-card { scroll-margin-top:130px; min-width:0; }
+        .med-title-trigger {
+          display:flex; align-items:center; justify-content:space-between; gap:12px;
+          cursor:pointer; min-height:40px; overflow-wrap:anywhere;
+        }
+        .med-title-trigger::after { content:""; width:8px; height:8px; flex:none; margin-right:6px;
+          border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(225deg); }
+        .is-folded .med-title-trigger::after { transform:rotate(45deg); }
+        #cardContainer .med-card.is-folded { padding:6px 12px !important; }
+        .is-folded .med-card-main > :not(.med-name) { display:none !important; }
+        #medicationStatus { color:var(--quick-ink,var(--theme-ink)) !important; }
+        @media (max-width:600px) {
+          #medTools { grid-template-columns:1fr auto auto; }
+          #medTools input { grid-column:1 / -1; }
+          #medTools #addCardBtn { justify-self:start; width:42px !important; }
+          .card-container { grid-template-columns:minmax(0,1fr) !important; }
+        }
+      }
       @layer npres-mobile {
         @media (max-width: 768px), (hover: none) and (pointer: coarse) {
           #cardContainer .med-card {
@@ -1090,9 +1125,11 @@
 
     <h1>Medications Lists</h1>
 
-    <div class="controls">
+    <div class="controls" id="medTools">
       <input type="text" id="searchInput" placeholder="Search medications..." />
-      <button id="addCardBtn" disabled onclick="addRow()" title="Add Card">＋</button>
+      <button id="addCardBtn" disabled onclick="addRow()" aria-label="Add medication" title="Add Card">＋</button>
+      <button id="expandMeds" type="button" disabled>Expand all</button>
+      <span id="medHistory"></span>
     </div>
 
     <div id="cardContainer" class="card-container"></div>
@@ -1106,10 +1143,39 @@
     </div>
 
     <script type="module">
-      import { getDocFromServer, setDoc, doc }
+      import { getDocFromServer, doc }
         from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-      let tableReference, notesDocumentReference;
+      import { historyFor } from "./record-history.js?v=1";
+      let tableReference, notesDocumentReference, historyStore, tableBase, notesBase;
+      let savingTable = false;
+      const expanded = new WeakSet();
+      const expandButton = document.getElementById("expandMeds");
+      const noteDraft = () => ["noteTitleInput","noteBodyInput"].some(id => document.getElementById(id).value.trim());
+      const editingCard = () => medicationRows.some(row => row.isEditing);
+      const dirty = () => savingTable || editingCard() || noteDraft() ||
+        !!document.querySelector(".tag-editor-open");
+      function finishFirst() {
+        if (!savingTable && !editingCard()) return false;
+        alert("Save or cancel the open medication first.");
+        return true;
+      }
+      function fold(card, row, open) {
+        if (row.isEditing) return;
+        if (open) expanded.add(row); else expanded.delete(row);
+        card.classList.toggle("is-folded", !open);
+        card.querySelector(".med-name").setAttribute("aria-expanded", String(open));
+      }
+      function refreshExpandButton() {
+        const closed = document.querySelector(".med-card.is-folded:not(.hidden-card)");
+        expandButton.textContent = closed ? "Expand all" : "Collapse all";
+      }
+      expandButton.onclick = () => {
+        const open = !!document.querySelector(".med-card.is-folded:not(.hidden-card)");
+        document.querySelectorAll(".med-card:not(.hidden-card)").forEach(card =>
+          fold(card, medicationRows[card.dataset.index], open));
+        refreshExpandButton();
+      };
 
       import { prescribingDatabase } from "./npres-auth.js?v=5";
 
@@ -1119,15 +1185,12 @@
         const db = await prescribingDatabase(status);
         tableReference = doc(db, "medications", "medTable");
         notesDocumentReference = doc(db, "personalNotes", "notesPanel");
-        const [table, notes] = await Promise.all([
-          getDocFromServer(tableReference), getDocFromServer(notesDocumentReference)
-        ]);
-        if (!Array.isArray(table.data()?.rows) ||
-            (notes.exists() && !Array.isArray(notes.data()?.notes))) {
-          throw Error("Incomplete NPress data. Editing is disabled to protect your data.");
-        }
-        loadTableFromFirebase(table);
-        loadPanelNotes(notes);
+        tableBase = await getDocFromServer(tableReference);
+        if (!Array.isArray(tableBase.data()?.rows)) throw Error("Medication list unavailable.");
+        historyStore = historyFor(db, ["medications","personalNotes"], dirty, document.getElementById("medHistory"));
+        window.hasUnsavedPrescribingEdits = historyStore.busy;
+        loadTableFromFirebase(tableBase);
+        expandButton.disabled = false;
         setupNotesPanel();
         document.getElementById("addCardBtn").disabled = false;
         document.getElementById("notesPanelToggle").disabled = false;
@@ -1152,6 +1215,7 @@
 
       function cloneMedicationRow(row) {
         return {
+          ...row,
           medication: row.medication || "",
           subtitle: row.subtitle || "",
           mechanism: row.mechanism || "",
@@ -1166,7 +1230,10 @@
       }
 
       function sortMedicationRowsAlphabetically() {
-        medicationRows.sort((a, b) => {
+        medicationRows.sort(compareMedications);
+      }
+
+      function compareMedications(a,b) {
           const nameA = String(a.medication || "")
             .replace(/<[^>]*>/g, "")
             .trim();
@@ -1178,10 +1245,12 @@
             sensitivity: "base",
             numeric: true,
           });
-        });
       }
 
       function addRow() {
+        if (finishFirst()) return;
+        currentSearchTerm = "";
+        document.getElementById("searchInput").value = "";
         const newRow = {
           medication: "New Medication",
           subtitle: "",
@@ -1203,20 +1272,23 @@
         renderCards(medicationRows);
       }
 
-      async function saveTableToFirebase() {
+      async function saveTableToFirebase(rows = medicationRows) {
+        if (savingTable) return false;
+        savingTable = true;
+        const cards = document.getElementById("cardContainer");
+        cards.inert = true;
         try {
-          await setDoc(
-            tableReference,
-            {
-              rows: medicationRows,
-              defaultTag: defaultMedicationTag,
-              tagOptions: medicationTagOptions,
-            },
-            { merge: true },
-          );
+          const clean = rows.map(({isEditing, isNew, ...record}) => record);
+          tableBase = await historyStore.change(tableReference, {
+            rows: clean, defaultTag: defaultMedicationTag, tagOptions: [...medicationTagOptions]
+          }, {base:tableBase});
+          return true;
         } catch (error) {
-          console.error("Save failed:", error);
-          alert("Save failed! See console.");
+          alert("Medication changes were not saved. " + error.message);
+          return false;
+        } finally {
+          savingTable = false;
+          cards.inert = false;
         }
       }
 
@@ -1474,6 +1546,24 @@ ${
           }
 
           card.querySelectorAll(".treatment-section .mini-treatment-table").forEach(ensureTreatmentColumns);
+          if (!cardEditable) {
+            const name = card.querySelector(".med-name");
+            name.classList.add("med-title-trigger");
+            name.setAttribute("role","button");
+            name.tabIndex = 0;
+            fold(card, rowData, expanded.has(rowData));
+            const toggle = event => {
+              event.stopPropagation();
+              if (window.getSelection()?.toString()) return;
+              fold(card,rowData,card.classList.contains("is-folded"));
+              if (expanded.has(rowData)) selectCard(index);
+              refreshExpandButton();
+            };
+            name.onclick = toggle;
+            name.onkeydown = e => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(e); }
+            };
+          }
           setupCardLongPress(card, index);
           container.appendChild(card);
         });
@@ -1504,6 +1594,7 @@ ${
 
         card.addEventListener("mouseup", cancel);
         card.addEventListener("mouseleave", cancel);
+        card.addEventListener("touchmove", cancel, {passive:true});
         card.addEventListener("touchend", cancel);
         card.addEventListener("touchcancel", cancel);
 
@@ -1517,34 +1608,22 @@ ${
       }
 
       async function deleteCard(index) {
+        if (finishFirst()) return;
         const medName = medicationRows[index]?.medication || "this card";
         const confirmed = confirm(`Delete ${medName}?`);
 
         if (!confirmed) return;
 
-        medicationRows.splice(index, 1);
-
-        const shiftedSnapshots = {};
-        Object.keys(editSnapshots).forEach((key) => {
-          const oldIndex = Number(key);
-          if (oldIndex === index) return;
-          shiftedSnapshots[oldIndex > index ? oldIndex - 1 : oldIndex] =
-            editSnapshots[key];
-        });
-        editSnapshots = shiftedSnapshots;
-
-        if (selectedCardIndex === index) {
-          selectedCardIndex = null;
-        } else if (selectedCardIndex !== null && selectedCardIndex > index) {
-          selectedCardIndex -= 1;
-        }
-
-        await saveTableToFirebase();
+        const remaining = medicationRows.filter((_, i) => i !== index);
+        if (!await saveTableToFirebase(remaining)) return;
+        medicationRows = remaining;
+        selectedCardIndex = null;
         renderCards(medicationRows);
       }
 
       function editSingleCard(index) {
-        if (!medicationRows[index]) return;
+        if (!medicationRows[index] || medicationRows[index].isEditing || finishFirst()) return;
+        expanded.add(medicationRows[index]);
 
         if (!editSnapshots[index]) {
           editSnapshots[index] = cloneMedicationRow(medicationRows[index]);
@@ -1558,20 +1637,19 @@ ${
       async function saveSingleCard(index) {
         if (!medicationRows[index]) return;
 
+        const sorted = [...medicationRows].sort(compareMedications);
+        if (!await saveTableToFirebase(sorted)) return;
         medicationRows[index].isEditing = false;
         medicationRows[index].isNew = false;
-
-        delete editSnapshots[index];
-
-        sortMedicationRowsAlphabetically();
+        expanded.add(medicationRows[index]);
+        medicationRows = sorted;
         selectedCardIndex = null;
         editSnapshots = {};
-
-        await saveTableToFirebase();
         renderCards(medicationRows);
       }
 
       function cancelSingleCardEdit(index) {
+        if (!confirm("Discard this medication edit?")) return;
         if (!medicationRows[index]) return;
 
         if (medicationRows[index].isNew) {
@@ -1704,6 +1782,7 @@ ${
             : [];
           const savedRows = medicationData.rows;
           medicationRows = savedRows.map((row) => ({
+            ...row,
             medication: row.medication || row.title || "",
             subtitle: row.subtitle || row.typeCategory || "",
             mechanism: row.mechanism || row.restrictions || "",
@@ -1732,8 +1811,9 @@ ${
         cards.forEach((card) => {
           const searchable = card.dataset.search || "";
           const match = !term || searchable.includes(term);
-          card.classList.toggle("hidden-card", !match);
+          card.classList.toggle("hidden-card", !match && !medicationRows[card.dataset.index]?.isEditing);
         });
+        refreshExpandButton();
       }
 
       function filterTable() {
@@ -1748,6 +1828,7 @@ ${
 
       function toggleMedicationTagEditor(event, index) {
         event.stopPropagation();
+        if (finishFirst()) return;
 
         const card = getMedicationCard(index);
         if (!card || !medicationRows[index]) return;
@@ -1798,6 +1879,8 @@ ${
 
         const newTag = input.value.trim().slice(0, 60);
 
+        if (finishFirst()) return;
+        const previous = [row.tag, defaultMedicationTag, [...medicationTagOptions]];
         row.tag = newTag;
 
         if (newTag) {
@@ -1822,7 +1905,11 @@ ${
 
         selectedCardIndex = index;
 
-        await saveTableToFirebase();
+        if (!await saveTableToFirebase()) {
+          [row.tag, defaultMedicationTag, medicationTagOptions] = previous;
+          card.classList.add("tag-editor-open");
+          return;
+        }
         renderCards(medicationRows);
       }
 
@@ -2038,6 +2125,7 @@ ${
 
       function normalisePanelNote(note) {
         return {
+          ...note,
           id: String(note?.id || createPanelNoteId()),
           title: String(note?.title || ""),
           body: String(note?.body || ""),
@@ -2052,19 +2140,17 @@ ${
       }
 
       async function savePanelNotesToFirebase() {
+        const list = document.getElementById("notesList");
+        list.inert = true;
         try {
-          await setDoc(
-            notesDocumentReference,
-            {
-              notes: panelNotes,
-              updatedAt: Date.now(),
-            },
-            { merge: true },
-          );
+          notesBase = await historyStore.change(notesDocumentReference,
+            {notes:panelNotes.map(note => ({...note})),updatedAt:Date.now()}, {base:notesBase,create:true});
         } catch (error) {
           console.error("Could not save notes:", error);
-          alert("The note could not be saved. Please try again.");
+          alert("The note could not be saved. " + error.message);
           throw error;
+        } finally {
+          list.inert = false;
         }
       }
 
@@ -2170,6 +2256,7 @@ ${
       }
 
       async function savePanelNote() {
+        if (document.getElementById("notesList").inert || !notesBase) return;
         const titleInput = document.getElementById("noteTitleInput");
         const bodyInput = document.getElementById("noteBodyInput");
         const saveButton = document.getElementById("saveNoteBtn");
@@ -2185,7 +2272,7 @@ ${
           return;
         }
 
-        saveButton.disabled = true;
+        saveButton.disabled = titleInput.disabled = bodyInput.disabled = true;
         saveButton.textContent = "Saving…";
 
         const previousNotes = panelNotes.map((note) => ({ ...note }));
@@ -2229,7 +2316,7 @@ ${
           panelNotes = previousNotes;
           renderPanelNotes();
         } finally {
-          saveButton.disabled = false;
+          saveButton.disabled = titleInput.disabled = bodyInput.disabled = false;
 
           if (saveButton.textContent === "Saving…") {
             saveButton.textContent = editingPanelNoteId ? "Update" : "Save";
@@ -2238,6 +2325,7 @@ ${
       }
 
       function beginPanelNoteEdit(noteId) {
+        if (noteDraft() && !confirm("Replace the current note draft?")) return;
         const note = panelNotes.find((item) => item.id === noteId);
         const titleInput = document.getElementById("noteTitleInput");
         const bodyInput = document.getElementById("noteBodyInput");
@@ -2272,6 +2360,13 @@ ${
 
         panelNotes = panelNotes.filter((item) => item.id !== noteId);
 
+        try {
+          await savePanelNotesToFirebase();
+        } catch (error) {
+          panelNotes = previousNotes;
+          return;
+        }
+
         if (editingPanelNoteId === noteId) {
           editingPanelNoteId = null;
 
@@ -2286,12 +2381,6 @@ ${
 
         renderPanelNotes();
 
-        try {
-          await savePanelNotesToFirebase();
-        } catch (error) {
-          panelNotes = previousNotes;
-          renderPanelNotes();
-        }
       }
 
       function openNotesPanel() {
@@ -2319,7 +2408,19 @@ ${
         const titleInput = document.getElementById("noteTitleInput");
         const bodyInput = document.getElementById("noteBodyInput");
 
-        toggleButton?.addEventListener("click", () => {
+        toggleButton?.addEventListener("click", async () => {
+          if (!notesBase) {
+            toggleButton.disabled = true;
+            try {
+              const snapshot = await getDocFromServer(notesDocumentReference);
+              if (snapshot.exists() && !Array.isArray(snapshot.data()?.notes)) throw Error("Invalid notes format.");
+              loadPanelNotes(snapshot);
+              notesBase = snapshot;
+            } catch (error) {
+              alert("Could not open notes. " + error.message);
+              return;
+            } finally { toggleButton.disabled = false; }
+          }
           if (panel?.classList.contains("open")) {
             closeNotesPanel();
           } else {
@@ -2378,7 +2479,7 @@ ${
 
       window.selectCard = selectCard;
       window.addRow = addRow;
-      window.saveTableToFirebase = saveTableToFirebase;
+
       window.filterTable = filterTable;
       window.addMedicationTable = addMedicationTable;
       window.insertTreatmentTable = insertTreatmentTable;

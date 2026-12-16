@@ -857,11 +857,11 @@ html:root body :is(.note-text,.edit-note,.edit-box) {white-space:pre-wrap!import
 
 <script src="note-popup.js?v=20261019-pagination"></script>
 <script type="module">
-import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261019-1";
+import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261216";
 import { debounceSearch } from "./search-scheduler.js";
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getFirestore, collection, addDoc, onSnapshot, updateDoc, deleteDoc, doc
+  getFirestore, collection, addDoc, onSnapshot, doc
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 // --- Firebase config ---
@@ -879,6 +879,8 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ["explainNotes"]);
 let allNotes = [];
 let currentFilter = "";
 let newestNoteId = null;
@@ -1163,7 +1165,7 @@ window.saveEdit = async (id) => {
   const newText = (textEl?.innerHTML || '').trim();
   const newUrl = normalizeExplainURL(document.getElementById(`editUrl-${id}`)?.value);
 
-  await updateDoc(doc(db, 'explainNotes', id), {
+  await recordStore.change(doc(db, 'explainNotes', id), {
     title:newTitle || 'Untitled', text:newText, url:newUrl, timestamp:new Date().toISOString()
   });
   window.invalidateCepSearchCache?.('main:explainNotes');
@@ -1197,7 +1199,7 @@ window.cancelEdit = (id) => {
 // Delete note
 window.deleteNote = async (id) => {
   if (confirm("Delete this note?")) {
-    await deleteDoc(doc(db, 'explainNotes', id));
+    await recordStore.change(doc(db, 'explainNotes', id), null);
     window.invalidateCepSearchCache?.('main:explainNotes');
   }
 };

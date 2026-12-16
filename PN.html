@@ -1204,13 +1204,13 @@ html:root body .pn-save-notice { position:fixed; bottom:24px; left:50%; transfor
 <script src="note-popup.js?v=20261019-pagination"></script>
 <script type="module">
 import { addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
-import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261019-1";
+import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261216";
 import { debounceSearch } from "./search-scheduler.js";
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { renderInBatches } from "./progressive-render.js";
 import { uploadReferenceImage, deleteReferenceImage } from "./image-storage.js?v=20260826-2";
 import {
-  getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc
+  getFirestore, collection, addDoc, onSnapshot, doc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* ---------------- Firebase ---------------- */
@@ -1228,6 +1228,8 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ["nurseNotes"]);
 const notesCol = collection(db, "nurseNotes");
 
 /* ---------------- Global Filter Persistence ---------------- */
@@ -1295,7 +1297,7 @@ function resetAddForm() {
 }
 async function deleteNote(id, imageUrl = "") {
   if (confirm("Delete this note?")) {
-    await deleteDoc(doc(db, "nurseNotes", id));
+    await recordStore.change(doc(db, "nurseNotes", id), null);
     window.invalidateCepSearchCache?.('main:nurseNotes');
     try {
       await deleteReferenceImage(app, imageUrl);
@@ -1306,7 +1308,7 @@ async function deleteNote(id, imageUrl = "") {
 }
 
 async function saveEdit(id, updatedTitle, updatedNote, updatedUrl) {
-  await updateDoc(doc(db, "nurseNotes", id), {
+  await recordStore.change(doc(db, "nurseNotes", id), {
     title: updatedTitle || "Untitled",
     note: updatedNote,
     url: updatedUrl || ""
@@ -1528,7 +1530,7 @@ function enableEditing(card, id, title, note, url = "") {
   };
   const handleEditorKey = event => {
     if (document.querySelector('#pn-definition-dialog[open]')) return;
-    if (event.key === 'Escape' && !btnSave.disabled) { event.preventDefault(); closeEditor(); }
+    if (event.key === 'Escape' && !btnSave.disabled) { event.preventDefault(); if (confirm('Discard this note edit?')) closeEditor(); }
     if (event.key === 'Tab') {
       const controls = [...overlay.querySelectorAll('input,button,[contenteditable="true"]')].filter(el => !el.disabled);
       const first = controls[0], last = controls[controls.length - 1];
@@ -1611,6 +1613,7 @@ function enableEditing(card, id, title, note, url = "") {
 });
 
   btnCancel.addEventListener('click', () => {
+  if (!confirm('Discard this note edit?')) return;
   closeEditor();
 });
 

@@ -1188,12 +1188,12 @@ textarea:focus {
 <script src="note-popup.js?v=20261019-pagination"></script>
 <script type="module">
 import { addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
-import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261019-1";
+import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261216";
 import { debounceSearch } from "./search-scheduler.js";
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { renderInBatches } from "./progressive-render.js";
 import { uploadReferenceImage, deleteReferenceImagesFromHTML } from "./image-storage.js?v=20260826-2";
-import { getFirestore, collection, addDoc, onSnapshot, updateDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* ---------------- Firebase ---------------- */
 // Avoid an unauthenticated Firestore request and retry on page load.
@@ -1209,6 +1209,8 @@ const firebaseConfig = {
 };
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ["practiceNNotes"]);
 window.uploadPracticeNReferenceImage = file =>
   uploadReferenceImage(app, file, "practice-nurse");
 
@@ -1949,7 +1951,7 @@ async function saveEdit(card) {
     return alert("Title and explanation cannot be empty.");
   }
 
-  await updateDoc(doc(db, "practiceNNotes", id), {
+  await recordStore.change(doc(db, "practiceNNotes", id), {
     title: newTitle,
     text: newText,
     url: newUrl
@@ -1965,7 +1967,7 @@ async function saveEdit(card) {
 async function deleteNote(id) {
   if (!confirm("Are you sure you want to delete this note?")) return;
   const existing = notes.find(note => note.id === id);
-  await deleteDoc(doc(db, "practiceNNotes", id));
+  await recordStore.change(doc(db, "practiceNNotes", id), null);
   window.invalidateCepSearchCache?.('main:practiceNNotes');
   try {
     await deleteReferenceImagesFromHTML(app, existing?.text);

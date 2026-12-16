@@ -77,6 +77,7 @@ export function createCardPager({read, listen, deliver, container, search = '#se
   document.body.append(nav);
   let page=initialState?.page || 0, anchors=initialState?.anchors || [null], pages=new Map(), mode='browse', more=false, busy=false, stopped=false, sequence=0, unsubscribe=null, timer, latest=null;
   let searchCache=null;
+  let limitedSearch=false;
   let committedPage=page;
   let resolveReady;const waiters=[];
   const ready=new Promise(resolve=>resolveReady=resolve);
@@ -106,6 +107,8 @@ export function createCardPager({read, listen, deliver, container, search = '#se
   }
   function receive(raw, ticket, scroll) {
     if(stopped||ticket!==sequence)return;
+    // A first-page listener can serve a small collection until it overflows.
+    if(limitedSearch && raw.docs.length>pageSize){subscribe();return;}
     if(cacheSearch && mode==='search')searchCache=raw;
     const docs=raw.docs || [];
     if(mode==='browse' && !docs.length && page>0){page--;anchors=anchors.slice(0,page+2);subscribe(scroll);return;}
@@ -129,6 +132,7 @@ export function createCardPager({read, listen, deliver, container, search = '#se
   }
   function subscribe(scroll=false) {
     if(stopped)return;
+    limitedSearch=false;
     unsubscribe?.();unsubscribe=null;
     const ticket=++sequence;
     busy=true;status.hidden=true;controls();
@@ -157,7 +161,15 @@ export function createCardPager({read, listen, deliver, container, search = '#se
     timer=setTimeout(()=>{
       if(stopped)return;
       const desired=input?.value.trim()?'search':'browse';
-      if(desired!==mode){mode=desired;subscribe();}
+      if(desired===mode)return;
+      if(!busy && latest && (limitedSearch ||
+          (mode==='browse' && page===0 && !more))){
+        mode=desired;
+        limitedSearch=mode==='search';
+        controls();
+        return;
+      }
+      mode=desired;subscribe();
     },searchDelay);
   }
   input?.addEventListener('input',searchChanged,true);

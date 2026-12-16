@@ -1675,7 +1675,7 @@ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:
 <script type="module">
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, doc, setDoc, getDoc, updateDoc, collection, getDocs, onSnapshot, deleteDoc,
+  getFirestore, doc, setDoc, getDoc, collection, getDocs, onSnapshot,
   query, where, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -1694,6 +1694,9 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ['calendar','todos'],
+  () => pendingCalendarSaves.size > 0 || activeCalendarSaves.size > 0);
 
 let currentDate = new Date();
 const calendarEl = document.getElementById('calendar');
@@ -1885,8 +1888,8 @@ if (scrollToday) {
 // Save note
 async function saveCalendar(year, month, day, note) {
   const ref = doc(db, 'calendar', `${year}-${month}`);
-  // Merge creates missing months and updates existing days in one operation.
-  await setDoc(ref, { [day]: note }, { merge: true });
+  // Keep history per day so recovery never rewinds the other days in a month.
+  await recordStore.change(ref, { [day]: note }, { day, create:true });
   if (calendarSearchNotes) {
     const key = `${year}-${month}`;
     calendarSearchNotes.set(key, { ...calendarSearchNotes.get(key), [day]: note });
@@ -2191,6 +2194,10 @@ function boundaryStartsNewLine(range, editor, direction) {
 }
 
 const pendingCalendarSaves = new Map();
+const activeCalendarSaves = new Map();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) for (const key of pendingCalendarSaves.keys()) void flushCalendarSave(key);
+});
 function calendarSaveKey(year, month, day) {
   return `${year}-${month}-${day}`;
 }
@@ -2199,7 +2206,7 @@ function scheduleCalendarSave(year, month, day, note) {
   const existing = pendingCalendarSaves.get(key);
   if (existing) window.clearTimeout(existing.timer);
   const pending = { year, month, day, note, timer: 0 };
-  pending.timer = window.setTimeout(() => void flushCalendarSave(key), 400);
+  pending.timer = window.setTimeout(() => void flushCalendarSave(key), 1200);
   pendingCalendarSaves.set(key, pending);
 }
 async function flushCalendarSave(key) {
@@ -2207,13 +2214,20 @@ async function flushCalendarSave(key) {
   if (!pending) return;
   window.clearTimeout(pending.timer);
   pendingCalendarSaves.delete(key);
+  const previous = activeCalendarSaves.get(key);
+  const save = (previous || Promise.resolve()).catch(() => {}).then(() =>
+    saveCalendar(pending.year, pending.month, pending.day, pending.note));
+  activeCalendarSaves.set(key, save);
   try {
-    await saveCalendar(pending.year, pending.month, pending.day, pending.note);
+    await save;
   } catch (error) {
     // Keep the newest unsaved edit available for a later blur/retry.
+    if (activeCalendarSaves.get(key) !== save) return;
     if (!pendingCalendarSaves.has(key)) pendingCalendarSaves.set(key, pending);
     console.error('Unable to save calendar note:', error);
     alert('Your calendar note could not save. Keep this page open and click out of the note to retry.');
+  } finally {
+    if (activeCalendarSaves.get(key) === save) activeCalendarSaves.delete(key);
   }
 }
 
@@ -2708,7 +2722,7 @@ function enableTodoHoldPriority(item, id) {
       item.classList.toggle('priority', priority);
       refreshTodoOrder();
       try {
-        await updateDoc(doc(db, 'todos', id), { priority });
+        await recordStore.change(doc(db, 'todos', id), { priority });
       } catch (error) {
         console.error('Unable to update priority:', error);
         currentTodo.priority = previousPriority;
@@ -2779,7 +2793,7 @@ function renderTodoItem(id, text, done, priority = false, createdAt = 0) {
     syncTodoElement(item, currentTodo);
     refreshTodoOrder();
     try {
-      await updateDoc(doc(db, 'todos', id), { done: currentTodo.done });
+      await recordStore.change(doc(db, 'todos', id), { done: currentTodo.done });
     } catch (error) {
       currentTodo.done = previousDone;
       syncTodoElement(item, currentTodo);
@@ -2810,7 +2824,7 @@ function renderTodoItem(id, text, done, priority = false, createdAt = 0) {
     currentTodo.text = nextText;
     input.dataset.lastSavedText = nextText;
     try {
-      await updateDoc(doc(db, 'todos', id), { text: nextText });
+      await recordStore.change(doc(db, 'todos', id), { text: nextText });
     } catch (error) {
       currentTodo.text = previousText;
       input.dataset.lastSavedText = previousText;
@@ -2822,7 +2836,7 @@ function renderTodoItem(id, text, done, priority = false, createdAt = 0) {
     if (input.readOnly) return;
     scheduleTextareaResize(input);
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveTodoText, 600);
+    saveTimer = setTimeout(saveTodoText, 1200);
   });
   input.addEventListener('blur', saveTodoText);
 
@@ -2840,7 +2854,7 @@ function renderTodoItem(id, text, done, priority = false, createdAt = 0) {
     item.remove();
     refreshTodoOrder();
     try {
-      await deleteDoc(doc(db, 'todos', id));
+      await recordStore.change(doc(db, 'todos', id), null);
     } catch (error) {
       todoRecords.set(id, deletedTodo);
       todoElements.set(id, item);
@@ -2860,7 +2874,7 @@ function renderTodoItem(id, text, done, priority = false, createdAt = 0) {
     const previous = !!current.showOnHome;
     current.showOnHome = !previous;
     homeSelect.disabled = true; syncHomeTodoView(item, current); refreshTodoOrder();
-    try { await updateDoc(doc(db, 'todos', id), {showOnHome: current.showOnHome}); }
+    try { await recordStore.change(doc(db, 'todos', id), {showOnHome: current.showOnHome}); }
     catch (error) { current.showOnHome = previous; syncHomeTodoView(item, current); refreshTodoOrder(); alert('Unable to save the Home selection. Please try again.'); }
     finally { homeSelect.disabled = false; }
   });
@@ -2963,7 +2977,7 @@ async function filterNotes() {
   allNotes.forEach((notes, id) => {
     const [year, month] = id.split('-').map(Number);
 
-    Object.keys(notes).forEach(dayNum => {
+    Object.keys(notes).filter(key => /^\d{1,2}$/.test(key)).forEach(dayNum => {
       const note = notes[dayNum] || '';
       const noteText = getStoredDayNoteText(note);
 

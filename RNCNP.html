@@ -3616,12 +3616,17 @@ const NOTES_URL = 'https://xlyneve.github.io/CEP/chatgptx.html';
 const NPRES_URL = 'Npres.html';
 
 function openRightDrawer(title, url) {
+  const frame = document.getElementById('notesFrame');
+  if (frame.dataset.loadedUrl === NPRES_URL && url !== NPRES_URL &&
+      frame.contentDocument?.defaultView?.hasUnsavedPrescribingEdits?.()) {
+    alert('Save or cancel your NPress edits before switching tools.');
+    return;
+  }
   const drawer = document.getElementById('notesDrawer');
   const drawerTitle = drawer.querySelector('.reference-drawer-title');
   if (drawerTitle) drawerTitle.textContent = title;
   drawer.setAttribute('aria-label', title);
   document.getElementById('notesExternalLink').href = url;
-  const frame = document.getElementById('notesFrame');
   frame.title = `${title} page`;
   if (frame.dataset.loadedUrl !== url) {
     frame.src = url;

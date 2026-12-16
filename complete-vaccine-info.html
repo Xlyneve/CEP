@@ -1013,12 +1013,12 @@ html:root.theme-vaccines .zoom-card-notes { font-size:12px; }
   </div>
 
   <script type="module">
-import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261019-1";
+import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261216";
 import { debounceSearch } from "./search-scheduler.js";
   import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getFirestore, collection, addDoc, onSnapshot,
-    updateDoc, deleteDoc, doc, serverTimestamp
+    doc, serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   // Avoid an unauthenticated Firestore request and retry on page load.
@@ -1035,6 +1035,8 @@ const firebaseConfig = {
 
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ["vaccines"]);
   const vaccineRef = collection(db, "vaccines");
 
   const form = document.getElementById("vaccineForm");
@@ -1356,7 +1358,7 @@ card.addEventListener("click", (e) => {
 
     if (inj && name) {
       const docRef = doc(db, "vaccines", editId);
-      await updateDoc(docRef, { inj, name, price, url, notes, timestamp: serverTimestamp() });
+      await recordStore.change(docRef, { inj, name, price, url, notes, timestamp: serverTimestamp() });
       editId = null;
       // reapply current filter after edit
       applyFilter();
@@ -1371,7 +1373,7 @@ card.addEventListener("click", (e) => {
   const secondConfirm = confirm("Are you sure? This cannot be undone.");
   if (!secondConfirm) return;
 
-  await deleteDoc(doc(db, "vaccines", id));
+  await recordStore.change(doc(db, "vaccines", id), null);
 };
 
   searchBox.addEventListener("input", debounceSearch(() => {

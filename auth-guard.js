@@ -101,7 +101,8 @@
     loadingStyle.remove();
     window.CEP_CURRENT_USER = user;
 
-    if (!/(?:^|\/)(?:homecal|RNCNP)\.html$/i.test(location.pathname)) {
+    // The shared image uploader writes to CEP. NPress uses its own project.
+    if (!/(?:^|\/)(?:homecal|RNCNP|Npres)\.html$/i.test(location.pathname)) {
       const editImageTools = document.createElement("script");
       editImageTools.type = "module";
       editImageTools.src = "edit-card-images.js?v=20261002-3";

@@ -643,7 +643,7 @@ button:focus,
   <script type="module">
   import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
-    getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc
+    getFirestore, collection, addDoc, onSnapshot, doc
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   // Avoid an unauthenticated Firestore request and retry on page load.
@@ -660,6 +660,8 @@ const firebaseConfig = {
 
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ["nurseNotes"]);
   const notesCol = collection(db, "nurseNotes");
 
   async function addNote() {
@@ -708,12 +710,12 @@ const firebaseConfig = {
 
   async function deleteNote(id) {
     if (confirm("Delete this note?")) {
-      await deleteDoc(doc(db, "nurseNotes", id));
+      await recordStore.change(doc(db, "nurseNotes", id), null);
     }
   }
 
   async function saveEdit(id, updatedTitle, updatedNote) {
-    await updateDoc(doc(db, "nurseNotes", id), {
+    await recordStore.change(doc(db, "nurseNotes", id), {
       title: updatedTitle || "Untitled",
       note: updatedNote
     });

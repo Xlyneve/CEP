@@ -439,12 +439,12 @@ html:not(#note-colors):not(#note-colors-edge):not(#note-colors-size):not(#note-c
 <script src="notebook-format.js?v=1"></script>
 <script src="emoji-picker.js?v=1" defer></script>
 <script type="module">
-import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261019-1";
+import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261216";
 import { debounceSearch } from "./search-scheduler.js";
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getFirestore, collection, query, orderBy,
-  onSnapshot, doc, updateDoc, deleteDoc, addDoc, serverTimestamp
+  onSnapshot, doc, addDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // Avoid an unauthenticated Firestore request and retry on page load.
@@ -462,6 +462,8 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getFirestore(app);
+import { historyFor } from "./record-history.js?v=1";
+const recordStore = historyFor(db, ["notebookNotes"]);
 const notesRef = collection(db, "notebookNotes");
 
 // Auto-resize textarea
@@ -611,7 +613,7 @@ saveButton.onclick = async e => {
     const rich=CEPNotebookFormat.save(textarea);
     const newText = rich.text;
 
-    await updateDoc(
+    await recordStore.change(
       doc(notesRef, note.id),
       { text: newText, textHtml:rich.textHtml }
     );
@@ -649,6 +651,7 @@ saveButton.onclick = async e => {
 // CANCEL ACTION
 cancelButton.onclick = e => {
   e.stopPropagation();
+  if (!confirm("Discard this note edit?")) return;
 
   CEPNotebookFormat.load(textarea,note);
 
@@ -676,9 +679,7 @@ cancelButton.onclick = e => {
 deleteButton.onclick = async e => {
   e.stopPropagation();
 
-  await deleteDoc(
-    doc(notesRef, note.id)
-  );
+  await recordStore.change(doc(notesRef, note.id), null);
   window.invalidateCepSearchCache?.('main:notebookNotes');
 };
 
@@ -731,7 +732,7 @@ function renderColourOptions() {
       updatingColour = true;
       const currentText = tile.classList.contains("editing") ? CEPNotebookFormat.plain(textarea) : note.text || "";
       try {
-        await updateDoc(doc(notesRef, note.id), {
+        await recordStore.change(doc(notesRef, note.id), {
           color: colour.solid,
           paletteIndex,
           text: currentText,
