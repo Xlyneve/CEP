@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=4">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=5">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2470,10 +2470,13 @@ select option {
       </aside>
 
       <main class="main">
+        <div class="ohcon-consult-toolbar">
         <div class="ohcon-audience" id="templateAudienceFilter" role="group" aria-label="Consultation template version">
           <button type="button" value="adult" aria-pressed="false">Adult</button>
           <button type="button" value="child" aria-pressed="false">Child</button>
           <button type="button" value="both" aria-pressed="true" title="Load the shared version">Both</button>
+        </div>
+        <button id="showConsults" type="button" aria-label="Saved consults" title="Saved consults">🗂️</button>
         </div>
         <section class="hero">
           <div class="hero-top">
@@ -2481,10 +2484,10 @@ select option {
   <div class="hero-template-info" id="heroTemplateInfo">
   <div class="hero-template-top">
     <div class="hero-template-label">Template description <span id="activeTemplateAudience"></span></div>
-    <button type="button" id="editTemplateDescription">Edit</button>
     <button type="button" class="hero-template-toggle" id="heroTemplateToggle" aria-controls="activeTemplateDesc" aria-expanded="false" aria-label="Expand template description">
       ˅
     </button>
+    <button type="button" id="editTemplateDescription" aria-label="Edit template description" title="Edit template description">✎</button>
   </div>
 
   <div class="hero-template-desc collapsed" id="activeTemplateDesc">
@@ -2995,7 +2998,7 @@ select option {
             </div>
 
             <div class="note-area">
-              <div class="ohcon-actions"><button type="button" id="saveConsult">Save for later</button><button type="button" id="showConsults">Saved consults</button></div>
+              <div class="ohcon-actions"><button type="button" id="saveConsult">Save for later</button><button type="button" id="newConsult">New consult</button></div>
 <p id="consultStatus" role="status"></p>
 <textarea class="preview-box" id="output" aria-label="Editable consultation summary" placeholder="Generate a summary, then edit or paste text here."></textarea>
 
@@ -3104,7 +3107,7 @@ import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebase
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { saveAuthReturnDraft, takeAuthReturnDraft, restoreAuthReturnDraft } from './rncnp-auth-return.js?v=1';
-import { setupOhcon, audienceOf } from './ohcon-workflow.js?v=1';
+import { setupOhcon, audienceOf } from './ohcon-workflow.js?v=2';
 const authReturnDraft = takeAuthReturnDraft();
 
 const firebaseConfig = {
@@ -6270,6 +6273,11 @@ for (const button of getField('templateAudienceFilter').querySelectorAll('button
   };
 }
 const ohcon = setupOhcon({
+  startNew: () => {
+    clearForm();
+    clearPrivateNoteHtml('privateConsultNote');
+    hasUnsavedTemplateEdits = false;
+  },
   notesDb: () => currentUser ? db : null,
   activeTemplate: getActiveTemplate,
   snapshot: () => ({

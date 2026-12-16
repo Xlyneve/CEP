@@ -14,12 +14,25 @@ function button(parent,label,action) {
   return el;
 }
 
-export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore}) {
+export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore, startNew}) {
   let current = null, noteIndex;
+  let saving = false;
+  const saveButton=document.getElementById('saveConsult');
+  const newButton=document.getElementById('newConsult');
+  function setCurrent(draft) {
+    current = draft;
+    saveButton.textContent = draft ? 'Update saved consult' : 'Save for later';
+  }
+  function beginConsult() {
+    if (saving || !confirm('Start a new consult with this template? This clears the form on screen. Saved consults stay in the list.')) return;
+    startNew();
+    dialog.close();
+  }
   const dialog=document.createElement('dialog');
   dialog.className='ohcon-dialog';
   dialog.innerHTML='<h2>Saved consults</h2><p role="status"></p><div></div>';
   document.body.append(dialog);
+  button(dialog,'New consult',beginConsult);
   button(dialog,'Close',()=>dialog.close());
   const list=dialog.querySelector('div'), status=dialog.querySelector('p');
 
@@ -40,21 +53,24 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore}
         const row=document.createElement('section');
         const draft=entry.data();
         const name=document.createElement('strong');
-        name.textContent=[draft.firstName,draft.templateTitle,draft.updatedAt?.toDate().toLocaleString()].filter(Boolean).join(' · ');
+        const audience = {adult:'Adult',child:'Child',both:'Both'}[draft.form?.audience];
+        name.textContent=[draft.firstName,draft.templateTitle,audience,draft.updatedAt?.toDate().toLocaleString()].filter(Boolean).join(' · ');
         row.append(name);
         button(row,'Resume',async()=>{
+          if(saving) throw Error('Wait for the current consult to finish saving.');
           if(!confirm('Replace the consultation currently on screen with this draft?'))return;
           const latest=await getDocFromServer(entry.ref);
           if(!latest.exists())throw Error('This draft was deleted.');
           restore(latest.data());
-          current={id:entry.id,firstName:latest.data().firstName,revision:latest.data().revision};
+          setCurrent({id:entry.id,firstName:latest.data().firstName,revision:latest.data().revision});
           dialog.close();
         });
         button(row,'Copy summary',()=>navigator.clipboard.writeText(draft.summary));
         button(row,'Delete',async()=>{
+          if(saving) throw Error('Wait for the current consult to finish saving.');
           if(!confirm('Delete this saved consult from all devices?'))return;
           await deleteDoc(entry.ref);
-          if(current?.id===entry.id)current=null;
+          if(current?.id===entry.id)setCurrent(null);
           await refresh();
         });
         list.append(row);
@@ -62,7 +78,7 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore}
     } catch(error) { status.textContent=error.message; }
   }
   document.getElementById('showConsults').onclick=()=>{dialog.showModal();void refresh();};
-  const saveButton=document.getElementById('saveConsult');
+  newButton.onclick=beginConsult;
   const firstNameDialog=document.createElement('dialog');
   firstNameDialog.className='ohcon-dialog';
   firstNameDialog.innerHTML='<form method="dialog"><label>Patient first name <input required maxlength="50" autocomplete="off" name="firstName"></label><p>Use a first name only.</p><button value="cancel" formnovalidate>Cancel</button><button value="save">Save consult</button></form>';
@@ -81,7 +97,8 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore}
     if(!/^[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*$/u.test(firstName)) {
       message.textContent='Enter a first name only. Hyphens and apostrophes are allowed.';return;
     }
-    saveButton.disabled=true;
+    saving=true;
+    saveButton.disabled=newButton.disabled=true;
     message.textContent='Syncing…';
     try {
       const template=activeTemplate();
@@ -98,10 +115,10 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore}
           transaction.set(ref,data);
         });
       } else await setDoc(ref,data);
-      current={id:ref.id,firstName,revision:data.revision};
+      if(current===previous) setCurrent({id:ref.id,firstName,revision:data.revision});
       message.textContent='Saved to your devices.';
     } catch(error) {message.textContent='Could not sync. Your draft is still open. '+error.message;}
-    finally {saveButton.disabled=false;}
+    finally {saving=false;saveButton.disabled=newButton.disabled=false;}
   };
 
   function pickNotes(initial) {
@@ -142,5 +159,5 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore}
     };
     return {selection:()=>[...links.values()],close:()=>{closed=true;search.oninput=null;}};
   }
-  return {pickNotes, detach:()=>{current=null;document.getElementById('consultStatus').textContent='';}};
+  return {pickNotes, detach:()=>{setCurrent(null);document.getElementById('consultStatus').textContent='';}};
 }
