@@ -2490,7 +2490,6 @@ select option {
   <div class="hero-template-desc collapsed" id="activeTemplateDesc">
     Flexible all-purpose assessment structure for common acute presentations.
   </div>
-  <div class="ohcon-actions" id="relatedTemplateNotes"></div>
 </div>
 </div>
 		   </div>
@@ -5018,7 +5017,6 @@ function syncHero() {
   antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist);
 
   if (activeTemplateTitle) activeTemplateTitle.textContent = template.title;
-  renderRelatedNotes(template);
   const found = template.audienceVersions?.[templateAudience]?.prompts || audienceOf(template) === templateAudience;
   const label = {adult:"Adult",child:"Child",both:"Both"}[templateAudience];
   getField("activeTemplateAudience").textContent = templateAudience !== "both" && !found ? label + (template.audienceVersions?.both || audienceOf(template) === "both" ? " · shared defaults" : " · no notes saved") : label;
@@ -6258,7 +6256,6 @@ safeAddListener(heroTemplateToggle, 'click', () => {
 safeAddListener(fillTemplateBtn, 'click', fillTemplatePrompts);
 safeAddListener(clearBtn, 'click', clearForm);
 const editableConsultFields = [...new Set([...textFieldIds,...privateNoteIds,'sexMale','sexFemale','durationDays','durationWeeks','durationHours','checkAllergy','checkPenicillin','checkGuideline'])];
-const related = getField('relatedTemplateNotes');
 const optionsButton = getField('editTemplateDescription');
 optionsButton.onclick = async () => {
   if (!currentUser) { alert('Sign in to OHCON to edit template options.'); return; }
@@ -6277,15 +6274,6 @@ optionsButton.onclick = async () => {
     await loadUserTemplates();
   } catch (error) { await templateMessage('Could not save template', error.message); }
 };
-function renderRelatedNotes(template) {
-  related.replaceChildren();
-  for (const note of template.relatedNotes || []) {
-    const link = document.createElement('a');
-    link.href = linkedNoteUrl(note);
-    link.textContent = note.title; link.target = '_blank'; link.rel = 'noopener';
-    related.append(link);
-  }
-}
 function setAudienceSwitch(audience) {
   templateAudience = ['adult','child'].includes(audience) ? audience : 'both';
   for (const button of getField('templateAudienceFilter').querySelectorAll('button'))
