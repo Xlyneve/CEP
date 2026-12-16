@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=10">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=11">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -3305,7 +3305,7 @@ authStatus.textContent = firebaseReady ? 'Checking sign-in...' : 'Firebase unava
 
 authWrap.appendChild(loginBtn);
 authWrap.appendChild(logoutBtn);
-authWrap.appendChild(authStatus);
+document.querySelector('.sticky-template-info').appendChild(authStatus);
 
 const saveBtn = document.createElement('button');
 saveBtn.className = 'glass-btn';
@@ -6152,7 +6152,10 @@ function setupDesktopHeaderMinimize() {
   headerBtns.forEach(btn => {
     if (!btn.dataset.full) btn.dataset.full = btn.textContent;
     if (!btn.dataset.mini && miniLabels[btn.id]) btn.dataset.mini = miniLabels[btn.id];
-    if (btn.dataset.full) btn.title = btn.dataset.full.replace(/^\S+\s*/, '') || btn.dataset.full;
+    const label = btn.getAttribute('aria-label') || btn.dataset.full.replace(/^\S+\s*/, '');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    if (btn.dataset.mini) btn.textContent = btn.dataset.mini;
   });
 
   let isMinimized = false;
@@ -6163,11 +6166,6 @@ function setupDesktopHeaderMinimize() {
     isMinimized = mini;
     topbar.classList.toggle('minimized', mini);
 
-    headerBtns.forEach(btn => {
-      btn.textContent = mini
-        ? (btn.dataset.mini || btn.textContent)
-        : (btn.dataset.full || btn.textContent);
-    });
   }
 
   function applyHeaderState() {
