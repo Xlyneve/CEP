@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=9">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=10">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2437,6 +2437,7 @@ select option {
   <div class="sticky-template-title" id="activeTemplateTitle">General Consultation</div>
 </div>
 
+        <span id="desktopAudienceAnchor" hidden></span>
         <div class="ohcon-audience" id="templateAudienceFilter" role="group" aria-label="Consultation template version">
           <button type="button" value="adult" aria-pressed="false">Adult</button>
           <button type="button" value="child" aria-pressed="false">Child</button>
@@ -2474,6 +2475,7 @@ select option {
       </aside>
 
       <main class="main">
+        <div id="mobileAudienceDock" hidden></div>
         <section class="hero">
           <div class="hero-top">
            <div>
@@ -6278,6 +6280,16 @@ function setAudienceSwitch(audience) {
   for (const button of getField('templateAudienceFilter').querySelectorAll('button'))
     button.setAttribute('aria-pressed', String(button.value === templateAudience));
 }
+const audienceMobile = matchMedia('(max-width: 760px)');
+function positionAudienceSwitch() {
+  const switchControl = getField('templateAudienceFilter');
+  const mobileDock = getField('mobileAudienceDock');
+  mobileDock.hidden = !audienceMobile.matches;
+  if (audienceMobile.matches) mobileDock.append(switchControl);
+  else getField('desktopAudienceAnchor').after(switchControl);
+}
+audienceMobile.addEventListener('change', positionAudienceSwitch);
+positionAudienceSwitch();
 for (const button of getField('templateAudienceFilter').querySelectorAll('button')) {
   button.onclick = () => {
     if (button.value === templateAudience) return;
