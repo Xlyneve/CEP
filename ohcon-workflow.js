@@ -2,6 +2,33 @@ import {collection,doc,getFirestore,getDocs,getDocFromServer,query,orderBy,setDo
 
 export const audienceOf = t => ['adult','child'].includes(t?.audience) ? t.audience : 'both';
 
+export function templateMessage(title, message, confirmLabel) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ohcon-dialog';
+  dialog.innerHTML = '<h2></h2><p></p><form method="dialog"></form>';
+  const heading = dialog.querySelector('h2');
+  heading.id = 'ohcon-template-message-title';
+  heading.textContent = title;
+  dialog.setAttribute('aria-labelledby', heading.id);
+  dialog.querySelector('p').textContent = message;
+  const form = dialog.querySelector('form');
+  for (const [label, value] of confirmLabel ? [['Cancel','cancel'],[confirmLabel,'ok']] : [['Done','ok']]) {
+    const action = document.createElement('button');
+    action.textContent = label;
+    action.value = value;
+    form.append(action);
+  }
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const accepted = dialog.returnValue === 'ok';
+      dialog.remove();
+      resolve(accepted);
+    }, {once:true});
+    dialog.showModal();
+  });
+}
+
 function button(parent,label,action) {
   const el=document.createElement('button');
   el.type='button'; el.textContent=label;
@@ -65,7 +92,18 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore,
           setCurrent({id:entry.id,firstName:latest.data().firstName,revision:latest.data().revision});
           dialog.close();
         });
-        button(row,'Copy summary',()=>navigator.clipboard.writeText(draft.summary));
+        const copyStatus=document.createElement('p');
+        copyStatus.setAttribute('role','status');
+        copyStatus.className='ohcon-copy-status';
+        button(row,'Copy summary',async()=>{
+          copyStatus.textContent='';
+          try {
+            await navigator.clipboard.writeText(draft.summary);
+            copyStatus.textContent='Summary copied.';
+          } catch {
+            copyStatus.textContent='Could not copy the summary. Try again or open the consult.';
+          }
+        });
         button(row,'Delete',async()=>{
           if(saving) throw Error('Wait for the current consult to finish saving.');
           if(!confirm('Delete this saved consult from all devices?'))return;
@@ -73,6 +111,7 @@ export function setupOhcon({notesDb, activeTemplate, snapshot, summary, restore,
           if(current?.id===entry.id)setCurrent(null);
           await refresh();
         });
+        row.append(copyStatus);
         list.append(row);
       }
     } catch(error) { status.textContent=error.message; }

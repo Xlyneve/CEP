@@ -2438,6 +2438,7 @@ select option {
 </div>
 
   <div class="top-actions">
+    <button class="glass-btn header-btn" id="showConsults" type="button" aria-label="Saved consults" title="Saved consults" data-full="🗂️ Saved consults" data-mini="🗂️">🗂️</button>
     <button class="glass-btn" id="fillTemplateBtn" style="display:none;">✨ Load</button>
     <button class="glass-btn" id="clearBtn">🧼 Clear</button>
     <button class="glass-btn header-btn" id="printBtn" data-full="🖨️ Print template" data-mini="🖨️">🖨️ Print</button>
@@ -2473,7 +2474,6 @@ select option {
           <button type="button" value="child" aria-pressed="false">Child</button>
           <button type="button" value="both" aria-pressed="true" title="Load the shared version">Both</button>
         </div>
-        <button id="showConsults" type="button" aria-label="Saved consults" title="Saved consults">🗂️</button>
         </div>
         <section class="hero">
           <div class="hero-top">
@@ -3104,7 +3104,7 @@ import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebase
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { saveAuthReturnDraft, takeAuthReturnDraft, restoreAuthReturnDraft } from './rncnp-auth-return.js?v=1';
-import { setupOhcon, audienceOf } from './ohcon-workflow.js?v=2';
+import { setupOhcon, audienceOf, templateMessage } from './ohcon-workflow.js?v=3';
 const authReturnDraft = takeAuthReturnDraft();
 
 const firebaseConfig = {
@@ -5962,12 +5962,12 @@ async function copyOutput() {
 
 async function saveCurrentTemplate() {
   if (!firebaseReady) {
-    alert('Firebase is not connected.');
+    await templateMessage('Template unavailable', 'Connect to OHCON before saving.');
     return;
   }
 
   if (!currentUser) {
-    alert('Please sign in first.');
+    await templateMessage('Sign in required', 'Sign in to OHCON before saving a template.');
     return;
   }
 
@@ -5995,29 +5995,29 @@ if (!meta) return;
   setAudienceSwitch(meta.audience);
   await loadUserTemplates();
   hasUnsavedTemplateEdits = false;
-  alert('Template saved.');
+  await templateMessage('Template saved', meta.title + ' is available in Templates.');
 }
 
 async function updateCurrentTemplate() {
   if (!firebaseReady) {
-    alert('Firebase is not connected.');
+    await templateMessage('Template unavailable', 'Connect to OHCON before saving.');
     return;
   }
 
   if (!currentUser) {
-    alert('Please sign in first.');
+    await templateMessage('Sign in required', 'Sign in to OHCON before saving a template.');
     return;
   }
 
   const template = getActiveTemplate();
 
   if (!template || template.isBuiltIn) {
-    alert('Built-in templates cannot be overwritten. Save as a new template instead.');
+    await templateMessage('Built-in template', 'Use Save to create your own copy.');
     return;
   }
 
-  const ok = confirm(
-    `Update the ${templateAudience === "both" ? "Both" : templateAudience === "adult" ? "Adult" : "Child"} version of this template?\n\nTemplate: ${template.title}\n\nA backup copy will be saved first.`
+  const ok = await templateMessage('Update template?',
+    `Update the ${templateAudience === "both" ? "Both" : templateAudience === "adult" ? "Adult" : "Child"} version of this template?\n\nTemplate: ${template.title}\n\nA backup copy will be saved first.`, 'Continue'
   );
   if (!ok) return;
 
@@ -6059,7 +6059,7 @@ async function updateCurrentTemplate() {
   syncHero();
   renderTemplates();
   hasUnsavedTemplateEdits = false;
-  alert('Template updated.');
+  await templateMessage('Template updated', meta.title + ' · ' + ({adult:'Adult',child:'Child',both:'Both'}[templateAudience]) + ' saved.');
   }
 
 async function deleteCurrentTemplate() {
@@ -6239,7 +6239,7 @@ optionsButton.onclick = async () => {
         ["audienceVersions."+templateAudience+".relatedNotes"]: relatedNotes, updatedAt:serverTimestamp()});
     }
     await loadUserTemplates();
-  } catch (error) { alert('Template options could not be saved. ' + error.message); }
+  } catch (error) { await templateMessage('Could not save template', error.message); }
 };
 function renderRelatedNotes(template) {
   related.replaceChildren();
@@ -6316,8 +6316,16 @@ safeAddListener(floatingGenerateBtn, 'click', generateSummary);
 safeAddListener(output, 'input', updateSummaryCopyButtons);
 safeAddListener(copyEvolutionBtn, 'click', copyOutput);
 safeAddListener(printBtn, 'click', printFilledTemplate);
-safeAddListener(saveBtn, 'click', saveCurrentTemplate);
-safeAddListener(editBtn, 'click', updateCurrentTemplate);
+function runTemplateAction(button, action) {
+  safeAddListener(button, 'click', async () => {
+    saveBtn.disabled = editBtn.disabled = true;
+    try { await action(); }
+    catch (error) { await templateMessage('Could not save template', error.message); }
+    finally { saveBtn.disabled = editBtn.disabled = false; }
+  });
+}
+runTemplateAction(saveBtn, saveCurrentTemplate);
+runTemplateAction(editBtn, updateCurrentTemplate);
 safeAddListener(deleteBtn, 'click', deleteCurrentTemplate);
 safeAddListener(loginBtn, 'click', signInUser);
 safeAddListener(logoutBtn, 'click', signOutUser);
