@@ -2406,7 +2406,7 @@ select option {
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=24">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=25">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2815,7 +2815,15 @@ select option {
     </div>
   </div>
 
-  <section id="antibioticDecisionChecklist" class="abx-checklist" aria-label="Template antibiotic checklist"></section>
+  <button type="button" class="glass-btn" id="openCriteriaList" aria-haspopup="dialog">Open criteria list</button>
+  <dialog id="criteriaListDialog" class="ohcon-dialog" aria-labelledby="criteriaListTitle">
+    <div class="ohcon-criteria-heading">
+      <h2 id="criteriaListTitle">Management plan criteria</h2>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </div>
+    <p>Shared across Adult, Child, and Both for this template.</p>
+    <section id="antibioticDecisionChecklist" class="abx-checklist" aria-label="Template antibiotic checklist"></section>
+  </dialog>
 
   <div class="quick-dose-row">
     <button type="button" class="quick-dose-btn" data-med="amoxClav" data-type="bites">
@@ -3264,7 +3272,14 @@ function markTemplateDirty() {
   hasUnsavedTemplateEdits = true;
 }
 
-const antibioticChecklist = window.CEPAntibioticChecklist.mount(document.getElementById('antibioticDecisionChecklist'), { onDefinitionChange: markTemplateDirty });
+let criteriaDirty = false;
+const antibioticChecklist = window.CEPAntibioticChecklist.mount(document.getElementById('antibioticDecisionChecklist'), {
+  onDefinitionChange() { criteriaDirty = true; markTemplateDirty(); }
+});
+const criteriaDialog = document.getElementById('criteriaListDialog');
+const criteriaButton = document.getElementById('openCriteriaList');
+criteriaButton.addEventListener('click', () => criteriaDialog.showModal());
+criteriaDialog.addEventListener('close', () => criteriaButton.focus({preventScroll:true}));
 
 function setupTemplateDirtyTracking() {
   const selectors = [
@@ -3475,7 +3490,14 @@ function getActiveTemplate() {
   const version = template.audienceVersions?.[templateAudience];
   const shared = template.audienceVersions?.both;
   const useLegacy = audienceOf(template) === 'both' || audienceOf(template) === templateAudience;
-  return {...template, prompts:version?.prompts ?? shared?.prompts ?? (useLegacy ? template.prompts : {}),
+  const legacyCriteria = [shared?.prompts?.antibioticChecklist, template.prompts?.antibioticChecklist,
+    template.audienceVersions?.adult?.prompts?.antibioticChecklist,
+    template.audienceVersions?.child?.prompts?.antibioticChecklist];
+  const populatedCriteria = legacyCriteria.find(list => list?.criteria?.length ||
+    list?.presentations?.some(item => item.checklist?.criteria?.length));
+  return {...template,
+    sharedCriteria: template.sharedCriteria ?? populatedCriteria ?? null,
+    prompts:version?.prompts ?? shared?.prompts ?? (useLegacy ? template.prompts : {}),
     relatedNotes:version?.relatedNotes ?? shared?.relatedNotes ?? (useLegacy ? template.relatedNotes : [])};
 }
 
@@ -4704,11 +4726,14 @@ function clearForm() {
   suppressDirtyTracking = false;
 }
 
-function fillTemplatePrompts() {
+function fillTemplatePrompts({keepCriteria = false} = {}) {
   resetSummaryEditor();
   const template = getActiveTemplate();
   if (!template) return;
-  antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist, true);
+  if (!keepCriteria) {
+    antibioticChecklist.setTemplate(template.id, template.sharedCriteria, true);
+    criteriaDirty = false;
+  }
 
   if (getField('startTime')) getField('startTime').value = template.prompts?.startTime || '';
   if (getField('endTime')) getField('endTime').value = template.prompts?.endTime || '';
@@ -5022,7 +5047,7 @@ function formatTemplateDescHtml(value) {
 function syncHero() {
   const template = getActiveTemplate();
   if (!template) return;
-  antibioticChecklist.setTemplate(template.id, template.prompts?.antibioticChecklist);
+  antibioticChecklist.setTemplate(template.id, template.sharedCriteria);
 
   if (activeTemplateTitle) {
     activeTemplateTitle.textContent = template.title;
@@ -6037,6 +6062,7 @@ async function saveCurrentTemplate() {
   const meta = await promptForTemplateMeta();
 if (!meta) return;
 
+  const {antibioticChecklist: sharedCriteria, ...prompts} = collectPromptFields();
   const payload = {
     title: meta.title,
     category: meta.category,
@@ -6045,8 +6071,9 @@ if (!meta) return;
     healthPathwaysUrl: meta.healthPathwaysUrl,
     audience: "both",
     relatedNotes: meta.audience === "both" ? meta.relatedNotes : [],
-    prompts: meta.audience === "both" ? collectPromptFields() : {},
-    audienceVersions: { [meta.audience]: {prompts: collectPromptFields(), relatedNotes: meta.relatedNotes} },
+    sharedCriteria,
+    prompts: meta.audience === "both" ? {...prompts, antibioticChecklist:sharedCriteria} : {antibioticChecklist:sharedCriteria},
+    audienceVersions: { [meta.audience]: {prompts, relatedNotes: meta.relatedNotes} },
     ownerUid: currentUser.uid,
     ownerEmail: currentUser.email || '',
     createdAt: serverTimestamp(),
@@ -6054,6 +6081,7 @@ if (!meta) return;
   };
 
   const docRef = await addDoc(templatesRef, payload);
+  criteriaDirty = false;
   activeTemplateId = docRef.id;
   setAudienceSwitch(meta.audience);
   await loadUserTemplates();
@@ -6084,10 +6112,10 @@ async function updateCurrentTemplate() {
   const targetLabel = {adult:'Adult', child:'Child', both:'Both (shared)', 'adult-child':'Adult and Child'}[meta.audience];
   const targets = meta.audience === 'adult-child' ? ['adult', 'child'] : [meta.audience];
   const ok = await templateMessage('Update template?',
-    `Save the current notes and linked references to ${targetLabel} for ${template.title}? This replaces the selected version or versions. A backup will be saved first.`, 'Update'
+    `Save the current notes and linked references to ${targetLabel} for ${template.title}? The criteria list is shared across all versions. A backup will be saved first.`, 'Update'
   );
   if (!ok) return;
-  const prompts = collectPromptFields();
+  const {antibioticChecklist: sharedCriteria, ...prompts} = collectPromptFields();
   const versionUpdates = {};
   for (const target of targets) {
     versionUpdates['audienceVersions.' + target + '.prompts'] = prompts;
@@ -6106,6 +6134,7 @@ async function updateCurrentTemplate() {
       healthPathwaysUrl: template.healthPathwaysUrl || '',
       prompts: allTemplates().find(t=>t.id===template.id)?.prompts || {},
       audienceVersions: template.audienceVersions || {},
+      sharedCriteria: template.sharedCriteria,
       ownerUid: template.ownerUid || currentUser.uid || '',
       ownerEmail: template.ownerEmail || currentUser.email || ''
     }
@@ -6118,12 +6147,16 @@ async function updateCurrentTemplate() {
     tags: meta.tags,
     healthPathwaysUrl: meta.healthPathwaysUrl,
     ...versionUpdates,
-    ...(meta.audience === 'both' ? {prompts, relatedNotes:meta.relatedNotes} : {}),
+    sharedCriteria,
+    ...(meta.audience === 'both'
+      ? {prompts:{...prompts, antibioticChecklist:sharedCriteria}, relatedNotes:meta.relatedNotes}
+      : {'prompts.antibioticChecklist':sharedCriteria}),
     updatedAt: serverTimestamp(),
     lastBackedUpAt: serverTimestamp()
   });
 
   const stillOpen = activeTemplateId === template.id;
+  if (stillOpen) criteriaDirty = false;
   if (stillOpen && !targets.includes(templateAudience)) setAudienceSwitch(targets[0]);
   await loadUserTemplates();
   syncHero();
@@ -6331,7 +6364,7 @@ for (const button of getField('templateAudienceFilter').querySelectorAll('button
     ohcon.detach();
     setAudienceSwitch(button.value);
     suppressDirtyTracking = true;
-    try { syncHero(); fillTemplatePrompts(); hasUnsavedTemplateEdits = false; }
+    try { syncHero(); fillTemplatePrompts({keepCriteria:true}); hasUnsavedTemplateEdits = criteriaDirty; }
     finally { suppressDirtyTracking = false; }
   };
 }
