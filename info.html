@@ -1274,6 +1274,19 @@ if (addHighlightBtn) {
     applyGradientHighlightToAddNote();
   });
 }
+// Optional card links must be explicit HTTP(S) addresses. Invalid saved links
+// remain editable but are never rendered as clickable anchors.
+function validateInfoUrl(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (!/^https?:\/\//i.test(text) || /[\u0000-\u001f\u007f]/.test(text)) return null;
+  try {
+    const parsed = new URL(text);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) return null;
+    return parsed.href;
+  } catch { return null; }
+}
+
 /* ---------------- Create note (with optional image) ---------------- */
 document.getElementById('addBtn').addEventListener('click', async () => {
   return CEPNotePopup.submit(async () => {
@@ -1283,7 +1296,8 @@ const textEl = document.getElementById('noteText');
 // Decode before saving so & does not become visible as &amp;
 const text = textEl ? decodeHtmlEntities(textEl.innerHTML.trim()) : '';
 
-const url = document.getElementById('noteUrl').value.trim();
+const url = validateInfoUrl(document.getElementById('noteUrl').value);
+if (url === null) return alert('Enter a complete http:// or https:// web address without a username or password, or leave URL empty.');
 const createdAt = Date.now();
 pendingNewNoteTimestamp = createdAt;
   const fileInput = document.getElementById('noteImage');
@@ -1390,9 +1404,10 @@ function renderNotes(arr) {
     // Optional URL
     const urlEl = document.createElement('div');
     urlEl.className = 'note-url';
-    if (note.url) {
+    const safeUrl = validateInfoUrl(note.url);
+    if (safeUrl) {
       const link = document.createElement('a');
-      link.href = note.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.href = safeUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
       link.textContent = 'URL Link'; link.className = 'styled-link';
       urlEl.appendChild(link);
     }
@@ -1539,7 +1554,8 @@ async function saveEdit(card){
 
   const newText = decodeHtmlEntities(textEditor.innerHTML.trim());
   const newTitle = titleInput.value.trim();
-  const newUrl = urlInput ? urlInput.value.trim() : '';
+  const newUrl = validateInfoUrl(urlInput ? urlInput.value : '');
+  if (newUrl === null) return alert('Enter a complete http:// or https:// web address without a username or password, or leave URL empty.');
 
   if(!newTitle || !newText) return alert("Title and explanation cannot be empty.");
 
