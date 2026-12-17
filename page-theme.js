@@ -1696,3 +1696,11 @@ window.addEventListener('cep-theme-css-ready',()=>{
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
 
+
+// Shared link icons inherit the selected palette on every page.
+(() => {
+  if(document.getElementById('cep-themed-link-icons'))return;
+  const script=document.createElement('script');script.id='cep-themed-link-icons';
+  script.src=new URL('theme-link-icons.js?v=1',document.currentScript?.src||location.href).href;
+  document.head.append(script);
+})();

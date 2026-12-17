@@ -1,0 +1,24 @@
+// Theme-aware website-link controls; never rewrite emoji inside note content.
+(() => {
+  const selector='.note-url a,a.styled-link,a.note-link,a.cep-media-link,.patient-info-open-link,#patientLinkToggleBtn,#newNoteVideoBtn,.cep-note-video-insert,[data-search-media="links"],.cep-source-card-url a';
+  const style=document.createElement('style');
+  style.textContent=`html body .cep-themed-link-icon{display:inline-block!important;vertical-align:middle;flex-shrink:0;box-sizing:border-box;width:24px!important;height:24px!important;padding:4px;border-radius:7px;background:var(--quick-accent,var(--clinical-accent,#ddd4eb))!important;color:var(--quick-accent-ink,var(--theme-ink,#39353a))!important;stroke:currentColor!important;fill:none!important;margin-inline-end:4px;}html body :is([data-search-media="links"],#patientLinkToggleBtn,#newNoteVideoBtn,.cep-note-video-insert) .cep-themed-link-icon{margin:0;}`;
+  document.head.append(style);
+  function decorate(control){
+    let icon=control.querySelector('svg');
+    // Keep video icons as video icons.
+    if(/play video/i.test([control.getAttribute('aria-label'),control.title,control.textContent].join(' ')))return;
+    if(!icon){
+      const walker=document.createTreeWalker(control,NodeFilter.SHOW_TEXT);let node;
+      while(node=walker.nextNode())if(node.nodeValue.includes('🔗'))node.nodeValue=node.nodeValue.replace(/🔗\s*/g,'');
+      icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','1.8');icon.setAttribute('stroke-linecap','round');icon.setAttribute('stroke-linejoin','round');
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71');icon.append(path);control.prepend(icon);
+      if(!control.textContent.trim()&&!control.hasAttribute('aria-label'))control.setAttribute('aria-label',control.title||'Open link');
+    }
+    if(!icon.classList.contains('cep-themed-link-icon'))icon.classList.add('cep-themed-link-icon');
+  }
+  function scan(root){if(root.nodeType===1&&root.matches(selector))decorate(root);root.querySelectorAll?.(selector).forEach(decorate);}
+  function start(){scan(document);new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes){if(n.nodeType===1)scan(n);const owner=n.parentElement?.closest(selector);if(owner)decorate(owner);}}).observe(document.body,{subtree:true,childList:true});}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
