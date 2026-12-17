@@ -1535,6 +1535,7 @@ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:
 .home-todo-empty {font-size:12px;padding:12px;}
 .home-todo-empty[hidden] {display:none!important;}
 </style>
+<link rel="stylesheet" href="homecal-holidays.css?v=1">
 </head>
 
 <body id="homecal-surface">
@@ -1683,6 +1684,7 @@ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:
 })();
 </script>
 <script type="module">
+import { attachHoliday } from "./homecal-holidays.js?v=1";
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getFirestore, doc, setDoc, getDoc, collection, getDocs, onSnapshot,
@@ -1864,6 +1866,10 @@ if (noteText.trim()) {
     day.appendChild(editor);
 
     const insertTick = () => insertTickAtCaret(editor, year, month + 1, i, day);
+    attachHoliday(day, dateNumber, notes['holiday' + i], async label => {
+      await recordStore.change(docRef, { ['holiday' + i]: label }, { create:true });
+      notes['holiday' + i] = label;
+    }, `${i} ${months[month]} ${year}`);
     dateNumber.addEventListener('click', insertTick);
     dateNumber.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') {
