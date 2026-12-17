@@ -2,12 +2,9 @@
 export function attachHoliday(dayElement, dateButton, initialLabel, save, dateLabel) {
   let label = typeof initialLabel === 'string' ? initialLabel.slice(0,80) : '';
   const badge=document.createElement('span');badge.className='day-holiday-label';
-  const tools=document.createElement('button');tools.type='button';tools.className='day-holiday-tools';tools.textContent='☀';
-  tools.setAttribute('aria-label','Mark or edit holiday for '+dateLabel);
-  tools.title='Mark or edit holiday';
   dateButton.title='Click to insert a tickbox; Shift-click to mark or edit a holiday';
   const paint=()=>{dayElement.classList.toggle('is-holiday',!!label);badge.hidden=!label;badge.textContent=label?'☀ '+label:'';};
-  dateButton.after(tools,badge);paint();
+  dateButton.after(badge);paint();
   function open(){
     const dialog=document.createElement('dialog');dialog.className='day-holiday-dialog';dialog.setAttribute('aria-label','Holiday for '+dateLabel);
     const form=document.createElement('form');form.method='dialog';
@@ -34,5 +31,4 @@ export function attachHoliday(dayElement, dateButton, initialLabel, save, dateLa
   }
   dateButton.addEventListener('click',event=>{if(event.shiftKey){event.preventDefault();event.stopImmediatePropagation();open();}});
   dateButton.addEventListener('keydown',event=>{if(event.shiftKey&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();open();}});
-  tools.addEventListener('click',event=>{event.stopPropagation();open();});
 }
