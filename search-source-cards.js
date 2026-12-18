@@ -11,15 +11,23 @@ const sourceStylesReady=new Promise(resolve=>{
 });
 document.head.append(stylesheet);
 // Reveal results only after their final typography is ready.
-window.waitForCepSearchPresentation=async()=>{
-  await sourceStylesReady;
+let presentationReady = null;
+let presentationTheme = null;
+window.waitForCepSearchPresentation=()=>{
   const theme=document.getElementById('cep-selected-theme-css');
-  if(theme?.tagName==='LINK'&&!theme.sheet)await new Promise(resolve=>{
-    theme.addEventListener('load',resolve,{once:true});
-    theme.addEventListener('error',resolve,{once:true});
-  });
-  installThemeStyles();
-  if(document.fonts)await document.fonts.ready;
+  if(presentationReady && presentationTheme===theme)return presentationReady;
+  presentationTheme=theme;
+  presentationReady=(async()=>{
+    await sourceStylesReady;
+    if(theme?.tagName==='LINK'&&!theme.sheet)await new Promise(resolve=>{
+      theme.addEventListener('load',resolve,{once:true});
+      theme.addEventListener('error',resolve,{once:true});
+    });
+    installThemeStyles();
+    // Settle fonts once; unrelated later font downloads must not stall every query.
+    if(document.fonts)await document.fonts.ready;
+  })();
+  return presentationReady;
 };
 const classes = {'note-card':'cep-source-surface','note-tile':'cep-source-notebook','chatBubble':'cep-source-chat','file-item':'cep-source-form','note-title':'cep-source-title','note-text':'cep-source-text','note-content':'cep-source-content'};
 const supported = new Set(['pn.html','info.html','explain.html','practicen.html','recalls.html','clinicalnotes.html','notes.html','ecg.html','urgent_care.html','face.html','hand.html','sha.html','abdo.html','spine.html','lf.html','forms.html','chatgptx.html']);

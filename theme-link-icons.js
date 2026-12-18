@@ -19,6 +19,29 @@
     if(!icon.classList.contains('cep-themed-link-icon'))icon.classList.add('cep-themed-link-icon');
   }
   function scan(root){if(root.nodeType===1&&root.matches(selector))decorate(root);root.querySelectorAll?.(selector).forEach(decorate);}
-  function start(){scan(document);new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes){if(n.nodeType===1)scan(n);const owner=n.parentElement?.closest(selector);if(owner)decorate(owner);}}).observe(document.body,{subtree:true,childList:true});}
+  function start(){
+    scan(document);
+    const pending=new Set();let frame=0;
+    const flush=()=>{
+      frame=0;
+      const roots=[...pending].filter(node=>node.isConnected);
+      pending.clear();
+      // A result can arrive with many descendants; visit its subtree only once.
+      const rootSet=new Set(roots);
+      for(const node of roots){
+        let ancestor=node.parentElement;
+        while(ancestor&&!rootSet.has(ancestor))ancestor=ancestor.parentElement;
+        if(!ancestor)scan(node);
+      }
+    };
+    new MutationObserver(records=>{
+      for(const record of records)for(const node of record.addedNodes){
+        if(node.nodeType===1&&node.namespaceURI!=='http://www.w3.org/2000/svg')pending.add(node);
+        const owner=node.parentElement?.closest(selector);
+        if(owner&&!owner.querySelector('.cep-themed-link-icon'))pending.add(owner);
+      }
+      if(pending.size&&!frame)frame=requestAnimationFrame(flush);
+    }).observe(document.body,{subtree:true,childList:true});
+  }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
