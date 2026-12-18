@@ -4855,34 +4855,44 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         return;
       }
       results.classList.toggle('cep-default-search-results',searchMode === 'default');
+      const startedAt=performance.now();
+      const timings={};
+      status.textContent='Searching\u2026';
+      results.setAttribute('aria-busy','true');
       const requestId = ++searchRequestId;
       await window.waitForCepSearchPresentation?.();
       if(requestId!==searchRequestId)return;
       const query = normalizeSearchValue(input.value);
-      previewFrames.forEach(preview => {
-        if (!preview.ready || preview.failed) return;
-        previewCache.get(preview.cacheKey)?.frame.remove();
-        previewCache.set(preview.cacheKey, {
-          frame: preview.frame, previewKey: preview.previewKey, height: preview.height
-        });
-        previewCacheHost.appendChild(preview.frame);
-      });
-      while (previewCache.size > 40) {
-        const oldestKey = previewCache.keys().next().value;
-        previewCache.get(oldestKey)?.frame.remove();
-        previewCache.delete(oldestKey);
-      }
-      window.releaseDeferredSearchImages?.(results);
-      results.replaceChildren();
+      timings.presentationMs=performance.now()-startedAt;
+      const previousPreviews=[...previewFrames.values()];
       previewFrames.clear();
+      const nextResults=document.createElement('div');
+      let committed=false;
+      const commitResults=()=>{
+        if(committed||requestId!==searchRequestId)return;
+        committed=true;
+        previousPreviews.forEach(preview=>{
+          if(!preview.ready||preview.failed)return;
+          previewCache.get(preview.cacheKey)?.frame.remove();
+          previewCache.set(preview.cacheKey,{frame:preview.frame,previewKey:preview.previewKey,height:preview.height});
+          previewCacheHost.appendChild(preview.frame);
+        });
+        while(previewCache.size>40){const key=previewCache.keys().next().value;previewCache.get(key)?.frame.remove();previewCache.delete(key);}
+        window.releaseDeferredSearchImages?.(results);
+        results.replaceChildren(...nextResults.childNodes);
+        results.setAttribute('aria-busy','false');
+        // Numeric timings only: never retain the query or note content.
+        window.CEP_HOME_SEARCH_TIMING={...timings,totalMs:performance.now()-startedAt};
+      };
       if (!query && searchMode !== 'clinical' && (mediaFilter === 'all' || searchMode === 'concepts')) {
+        commitResults();
         status.textContent = searchMode === 'concepts' ? 'Type a word to search referenced concepts.' : 'Type a word to search.';
         return;
       }
       if (searchMode === 'concepts') {
         const loading = document.createElement('div');
         loading.className = 'global-search-loading'; loading.textContent = 'Searching referenced concepts…';
-        results.appendChild(loading);
+        nextResults.appendChild(loading);
         try {
           const conceptSearch = window.searchReferencedXgptConcepts;
           const conceptRenderer = window.renderReferencedXgptConceptResults;
@@ -4893,7 +4903,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
           status.textContent = conceptResults.length
             ? `${conceptResults.length}${conceptResults.length === 30 ? '+' : ''} referenced concept${conceptResults.length === 1 ? '' : 's'}`
             : 'No matching referenced concepts found.';
-          await conceptRenderer(results, conceptResults, terms, () => requestId === searchRequestId && searchMode === 'concepts' && !panel.hidden);
+          await conceptRenderer(nextResults, conceptResults, terms, () => requestId === searchRequestId && searchMode === 'concepts' && !panel.hidden);
         } catch (error) {
           if (requestId !== searchRequestId) return;
           if (error?.code === 'xgpt/auth-required') {
@@ -4901,16 +4911,17 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
             status.textContent = 'Sign in to search referenced concepts.';
           } else {
             window.releaseDeferredSearchImages?.(results);
-      results.replaceChildren();
+      nextResults.replaceChildren();
             status.textContent = 'Concept search could not be loaded.';
             console.warn('Referenced concept search could not load.', error);
           }
         }
+        if(requestId===searchRequestId)commitResults();
         return;
       }
       const loading = document.createElement('div');
       loading.className = 'global-search-loading'; loading.textContent = 'Loading results…';
-      results.appendChild(loading);
+      nextResults.appendChild(loading);
       const terms = [...new Set(query.split(/\s+/).filter(Boolean))];
       const commaGroups = query.includes(',')
         ? [...new Set(query.split(',').map(group => group.trim()).filter(Boolean))]
@@ -4925,13 +4936,15 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
           const clinical = await window.loadClinicalNotesEntries();
           if (requestId !== searchRequestId || searchMode !== 'clinical') return;
           candidates = clinical;
-          window.renderClinicalSearchPins?.(results,clinical,{navigate:navigateToSearchResult});
-          if (!query && mediaFilter === 'all') { loading.remove(); status.textContent='Type a word to search.'; return; }
-        } catch (error) { if(requestId!==searchRequestId || searchMode!=='clinical')return;results.replaceChildren(); status.textContent = error.message; return; }
+          window.renderClinicalSearchPins?.(nextResults,clinical,{navigate:navigateToSearchResult});
+          if (!query && mediaFilter === 'all') { loading.remove(); commitResults(); status.textContent='Type a word to search.'; return; }
+        } catch (error) { if(requestId!==searchRequestId || searchMode!=='clinical')return;nextResults.replaceChildren(); commitResults(); status.textContent = error.message; return; }
       } else {
         await (indexPromise ||= buildIndex());
         candidates = searchIndex;
       }
+      timings.loadingMs=performance.now()-startedAt-timings.presentationMs;
+      const matchingStartedAt=performance.now();
       // Start any slower remote indexes without holding back results that are
       // already available from the primary project.
       if (searchMode !== 'clinical') window.cepUniversalLazyLoaders.forEach(loader => void loader(query));
@@ -4943,6 +4956,8 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         return commaGroups ? scoreCommaPage(page, commaGroups) : scorePage(page, query, terms);
       }, current);
       if (!scoredMatches || !current()) return;
+      timings.matchingMs=performance.now()-matchingStartedAt;
+      const renderingStartedAt=performance.now();
       scoredMatches.sort((a, b) => commaGroups
           ? b.matchedGroupCount - a.matchedGroupCount || b.score - a.score
           : b.score - a.score);
@@ -4964,14 +4979,15 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
       status.textContent = matches.length
         ? `${showingSimilar ? 'No exact matches · showing ' : ''}${matches.length}${matches.length === 30 ? '+' : ''} ${showingSimilar ? 'similar ' : ''}result${matches.length === 1 ? '' : 's'}`
         : `No matching notes found · ${loadedSectionCount} saved-note section${loadedSectionCount === 1 ? '' : 's'} loaded`;
-      if (!matches.length) { loading.remove(); return; }
+      timings.resultCount=matches.length;
+      if (!matches.length) { loading.remove(); commitResults(); return; }
       const stage = document.createElement('div');
       stage.className = 'universal-search-render-stage';
-      results.appendChild(stage);
+      nextResults.appendChild(stage);
       const groups = new Map();
       const sentinel = document.createElement('div');
       sentinel.className = 'global-search-more-sentinel'; sentinel.hidden = true;
-      results.appendChild(sentinel);
+      nextResults.appendChild(sentinel);
       let nextIndex = 0;
       const renderBatch = { requestId, loading, stage, sentinel, observer: null, anyReady: false, chunkPending: 0 };
       const settlePreview = preview => {
@@ -5199,6 +5215,11 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         }
         renderBatch.rendering = false;
         if (!current()) return;
+        if(!committed){
+          timings.renderingMs=performance.now()-renderingStartedAt;
+          timings.firstBatchCount=nextIndex;
+          commitResults();
+        }
         if (nextIndex < matches.length && renderBatch.chunkPending === 0) {
           if (renderBatch.anyReady) { sentinel.hidden = false; renderBatch.observer.disconnect(); renderBatch.observer.observe(sentinel); }
           else { void renderNextBatch(); }
@@ -5291,7 +5312,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         refresh.textContent = '↻';
       }
     });
-    input.addEventListener('input', () => { ++searchRequestId; clearTimeout(timer); timer = setTimeout(runSearch, searchMode === 'clinical' ? 140 : 180); });
+    input.addEventListener('input', () => { ++searchRequestId; status.textContent='Searching\u2026'; results.setAttribute('aria-busy','true'); clearTimeout(timer); timer = setTimeout(runSearch, searchMode === 'clinical' ? 140 : 180); });
     input.addEventListener('keydown', event => {
       if (event.key === 'Escape') closeSearch();
       if (event.key === 'Enter') {
