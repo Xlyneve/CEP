@@ -4872,6 +4872,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         previewCache.get(oldestKey)?.frame.remove();
         previewCache.delete(oldestKey);
       }
+      window.releaseDeferredSearchImages?.(results);
       results.replaceChildren();
       previewFrames.clear();
       if (!query && searchMode !== 'clinical' && (mediaFilter === 'all' || searchMode === 'concepts')) {
@@ -4899,7 +4900,8 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
             document.getElementById('homeXgptAuthPrompt')?.removeAttribute('hidden');
             status.textContent = 'Sign in to search referenced concepts.';
           } else {
-            results.replaceChildren();
+            window.releaseDeferredSearchImages?.(results);
+      results.replaceChildren();
             status.textContent = 'Concept search could not be loaded.';
             console.warn('Referenced concept search could not load.', error);
           }
@@ -5137,6 +5139,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
           appendSearchResultContent(nativeCard, nativeTitle, nativeSnippet, resultImages, page.file);
         }
         window.applySourceSearchSkin?.(nativeCard, page);
+        window.deferCepSearchImages?.(nativeCard);
         result.appendChild(nativeCard);
         group.appendChild(result);
         group.classList.add('has-ready-results');
@@ -5186,7 +5189,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
         renderBatch.rendering = true;
         sentinel.hidden = true;
         renderBatch.observer.disconnect();
-        const end = Math.min(matches.length, nextIndex + 8);
+        const end = Math.min(matches.length, nextIndex + 6);
         renderBatch.chunkPending += end - nextIndex;
         while (nextIndex < end) {
           if (!current()) { renderBatch.rendering = false; return; }

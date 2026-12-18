@@ -1,3 +1,4 @@
+import { deferSearchCardImages } from './search-result-images.js?v=1';
 import './note-video-links.js?v=20261018-8';
 import { enableSearchTableZoom } from './note-media-viewer.js?v=20261209-row-default';
 import { readStyleRules, splitStyleText } from './search-style-parser.js?v=20261012-1';
@@ -256,6 +257,7 @@ export function applySourceSearchSkin(parent, entry) {
     if (node.classList.contains('cep-source-title')) node.style.marginBottom = '0';
   });
   prepareSourceSearchTypography(surface, file);
+  deferSearchCardImages(surface);
   if (file === 'clinicalnotes.html') {
     // Normalize only the display clone: older saved HTML carries pasted sizes.
     // Inherit from each card body so compact pinned previews retain their size.
