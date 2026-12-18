@@ -4,7 +4,7 @@ import { readStyleRules, splitStyleText } from './search-style-parser.js?v=20261
 // Presentation only: no Firebase imports, reads, source-page scripts, or iframe loads.
 const stylesheet = document.createElement('link');
 stylesheet.rel = 'stylesheet';
-stylesheet.href = new URL('./search-source-cards.css?v=20261119-1', import.meta.url).href;
+stylesheet.href = new URL('./search-source-cards.css?v=202612-typography', import.meta.url).href;
 const sourceStylesReady=new Promise(resolve=>{
   stylesheet.addEventListener('load',resolve,{once:true});
   stylesheet.addEventListener('error',resolve,{once:true});
@@ -179,6 +179,27 @@ function openChatSearchPreview(card, surface) {
   dialog.addEventListener('close', () => dialog.remove(), {once:true});
   dialog.showModal();
 }
+// Match the source pages' fixed note sizes before a result enters the document.
+const sourceBodySizes = {
+  'pn.html':12, 'info.html':11, 'practicen.html':12, 'recalls.html':12,
+  'clinicalnotes.html':12.5, 'ecg.html':12, 'urgent_care.html':12,
+  'face.html':12, 'hand.html':12, 'sha.html':12, 'abdo.html':12,
+  'spine.html':12, 'lf.html':12
+};
+function prepareSourceSearchTypography(surface, file) {
+  surface.style.setProperty('-webkit-text-size-adjust','100%');
+  surface.style.setProperty('text-size-adjust','100%');
+  const size=sourceBodySizes[file];
+  if(!size)return; // Chat and notebook notes retain their user-selected formatting.
+  surface.querySelectorAll('.cep-source-content,.cep-source-text').forEach(body=>{
+    body.style.setProperty('font-size',size+'px','important');
+    body.querySelectorAll('*').forEach(node=>{
+      if(node.closest('h1,h2,h3,h4,h5,h6,table'))return;
+      node.removeAttribute('size');
+      node.style.setProperty('font-size','inherit','important');
+    });
+  });
+}
 export function applySourceSearchSkin(parent, entry) {
   const file = String(entry?.file || '').toLowerCase();
   if (!supported.has(file) || parent.classList.contains('cep-search-source')) return;
@@ -234,6 +255,7 @@ export function applySourceSearchSkin(parent, entry) {
     node.style.whiteSpace = 'inherit';
     if (node.classList.contains('cep-source-title')) node.style.marginBottom = '0';
   });
+  prepareSourceSearchTypography(surface, file);
   if (file === 'clinicalnotes.html') {
     // Normalize only the display clone: older saved HTML carries pasted sizes.
     // Inherit from each card body so compact pinned previews retain their size.
