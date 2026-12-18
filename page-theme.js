@@ -824,7 +824,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
     control.id = "xlyneveThemeControl";
     // Isolate only the dropdown; the trigger stays in the page’s themed DOM.
     const pickerRoot=control.attachShadow({mode:'open'});
-    for(const [name,value] of Object.entries({position:'fixed',top:'max(14px, env(safe-area-inset-top))',left:'max(14px, env(safe-area-inset-left))',right:'auto',bottom:'auto',width:'max-content','max-width':'calc(100vw - 28px)','z-index':'11990'}))control.style.setProperty(name,value,'important');
+    for(const [name,value] of Object.entries({position:'fixed',top:'max(14px, env(safe-area-inset-top))',left:'auto',right:'max(14px, env(safe-area-inset-right))',bottom:'auto',width:'max-content','max-width':'calc(100vw - 28px)','z-index':'11990'}))control.style.setProperty(name,value,'important');
     const mobileThemeControl = matchMedia('(max-width: 768px)');
     const placeThemeControl = () => control.style.setProperty('position', mobileThemeControl.matches ? 'absolute' : 'fixed', 'important');
     placeThemeControl();
@@ -837,7 +837,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
       button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;color:#29313d;font:13px/1.4 Arial,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;}
       button:focus-visible{outline:2px solid #76619e;outline-offset:3px;}
       button:disabled{opacity:.55;cursor:wait;}
-      .xlyneve-theme-panel{position:absolute;top:42px;left:0;width:min(340px,calc(100vw - 28px));max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;padding:16px;background:#fff;color:#29313d;border:1px solid #dde0e7;border-radius:18px;box-shadow:0 12px 36px #17203324,0 2px 6px #1720330d;scrollbar-width:thin;scrollbar-color:#c2c6d1 transparent;}
+      .xlyneve-theme-panel{position:absolute;top:42px;right:0;left:auto;width:min(340px,calc(100vw - 28px));max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;padding:16px;background:#fff;color:#29313d;border:1px solid #dde0e7;border-radius:18px;box-shadow:0 12px 36px #17203324,0 2px 6px #1720330d;scrollbar-width:thin;scrollbar-color:#c2c6d1 transparent;}
       .xlyneve-theme-panel::-webkit-scrollbar{width:6px;background:transparent;}
       .xlyneve-theme-panel::-webkit-scrollbar-thumb{background:#c2c6d1;border-radius:6px;}
       .xlyneve-theme-panel::-webkit-scrollbar-button{display:none;width:0;height:0;}
@@ -846,6 +846,10 @@ window.addEventListener('cep-theme-css-ready',()=>{
       .xlyneve-theme-manage{width:28px;height:28px;border:1px solid #e2e4eb;border-radius:8px;background:#f7f8fa;}
       .xlyneve-theme-manage::before{content:'⋯';font-size:20px;line-height:1;}
       .xlyneve-theme-manage[aria-pressed="true"]{background:#eee9f7;border-color:#cfc2e6;}
+      .xlyneve-account-actions{display:grid;gap:7px;}
+      .xlyneve-account-action{justify-content:space-between;width:100%;padding:11px 12px;border:1px solid #dde0e7;border-radius:10px;background:#f7f8fa;font-weight:600;text-align:left;}
+      .xlyneve-account-action:hover{background:#f0ecf8;}
+      .xlyneve-account-theme-view{margin-top:14px;border-top:1px solid #dde0e7;padding-top:14px;}
       .xlyneve-theme-list{display:grid;gap:5px;}
       .xlyneve-theme-row{display:flex;align-items:center;gap:6px;min-width:0;}
       .xlyneve-theme-option{flex:1;min-width:0;justify-content:flex-start;gap:10px;padding:10px 9px;border:1px solid transparent;border-radius:10px;background:#fff;text-align:left;}
@@ -867,18 +871,44 @@ window.addEventListener('cep-theme-css-ready',()=>{
     const toggle = document.createElement("button");
     toggle.className = "xlyneve-theme-button";
     toggle.type = "button";
-    toggle.setAttribute("aria-label", "Choose colour theme");
+    toggle.setAttribute("aria-label", "Open account menu");
     toggle.setAttribute("aria-expanded", "false");
     toggle.setAttribute("aria-controls", "xlyneveThemePanel");
-    toggle.title = "Choose colour theme";
+    toggle.title = "Account menu";
 
     const panel = document.createElement("div");
     panel.className = "xlyneve-theme-panel";
     panel.id = "xlyneveThemePanel";
     panel.hidden = true;
     panel.setAttribute("role", "group");
-    panel.setAttribute("aria-label", "Colour theme");
+    panel.setAttribute("aria-label", "Account menu");
 
+
+    const actions = document.createElement("div");
+    actions.className = "xlyneve-account-actions";
+    const chooseTheme = document.createElement("button");
+    chooseTheme.type = "button";
+    chooseTheme.className = "xlyneve-account-action";
+    chooseTheme.textContent = "Theme";
+    chooseTheme.setAttribute("aria-expanded", "false");
+    chooseTheme.setAttribute("aria-controls", "xlyneveAccountThemeView");
+    const signOutAction = document.createElement("button");
+    signOutAction.type = "button";
+    signOutAction.className = "xlyneve-account-action";
+    signOutAction.textContent = "Sign out";
+    signOutAction.hidden = true;
+    const themeView = document.createElement("div");
+    themeView.id = "xlyneveAccountThemeView";
+    themeView.className = "xlyneve-account-theme-view";
+    themeView.hidden = true;
+    actions.append(chooseTheme, signOutAction);
+    panel.append(actions, themeView);
+    chooseTheme.addEventListener("click", () => {
+      const open = themeView.hidden;
+      themeView.hidden = !open;
+      chooseTheme.setAttribute("aria-expanded", String(open));
+      if (open) themeView.querySelector(".xlyneve-theme-option")?.focus();
+    });
     const title = document.createElement("p");
     title.className = "xlyneve-theme-title";
     title.textContent = "Colour theme";
@@ -897,7 +927,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
     };
     manage.addEventListener("click", () => setDeleteMode(manage.getAttribute("aria-pressed") !== "true"));
     heading.append(title, manage);
-    panel.appendChild(heading);
+    themeView.appendChild(heading);
 
     const themeOptions = [
       {
@@ -1074,12 +1104,14 @@ window.addEventListener('cep-theme-css-ready',()=>{
       status.textContent = "Deleted themes restored.";
       list.querySelector("button")?.focus();
     });
-    panel.append(list, restore, status);
+    themeView.append(list, restore, status);
     drawOptions();
 
     const closePicker = () => {
       setDeleteMode(false);
       panel.hidden = true;
+      themeView.hidden = true;
+      chooseTheme.setAttribute("aria-expanded", "false");
       toggle.setAttribute("aria-expanded", "false");
     };
 
@@ -1095,7 +1127,8 @@ window.addEventListener('cep-theme-css-ready',()=>{
       setDeleteMode(false);
       panel.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
-      if (open) { fitPickerPanel(); panel.querySelector("button")?.focus(); }
+      if (open) { fitPickerPanel(); chooseTheme.focus(); }
+      else closePicker();
     });
     document.addEventListener("pointerdown", (event) => {
       if (!control.contains(event.target)) closePicker();
@@ -1111,6 +1144,19 @@ window.addEventListener('cep-theme-css-ready',()=>{
     control.append(toggle);
     pickerRoot.append(pickerStyle, triggerSlot, panel);
     document.body.appendChild(control);
+    // Reuse the authenticated page action and hide its separate masthead control only on Home.
+    const connectSignOut = () => {
+      const original = document.querySelector(".cep-sign-out-light");
+      if (!original) return false;
+      original.style.setProperty("display", "none", "important");
+      signOutAction.hidden = false;
+      signOutAction.addEventListener("click", () => { closePicker(); original.click(); });
+      return true;
+    };
+    if (!connectSignOut()) {
+      const observer = new MutationObserver(() => { if (connectSignOut()) observer.disconnect(); });
+      observer.observe(document.body, { childList:true, subtree:true });
+    }
   }
 
 
