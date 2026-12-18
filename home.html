@@ -6986,7 +6986,7 @@ const firebaseConfig = {
   const loadSavedSearchNotes = (forceRefresh = false) => savedSearchPromise ||= Promise.all(searchSources.map(async source => {
     try {
       const userId = getAuth(app).currentUser?.uid || 'signed-in';
-      const documents = await loadPersistentSearchDocuments(db, source.collection, `main:${userId}`, { forceRefresh: forceRefresh === true });
+      const publishDocuments = documents => {
       const entries = documents.map((note, sourceIndex) => {
         const data = note.data;
         const savedTitle = htmlToMultilineText(data.title).replace(/\s+/g, ' ').trim();
@@ -7022,17 +7022,29 @@ const firebaseConfig = {
           record: { id: note.id, data }
         };
       });
-      return { success:true, entries:entries.length ? entries : [{file:source.file,title:source.title,text:''}] };
+      const published=entries.length ? entries : [{file:source.file,title:source.title,text:''}];
+      window.addUniversalSearchPages?.(published);
+      return {success:true,entries:published};
+      };
+      const documents=await loadPersistentSearchDocuments(db,source.collection,`main:${userId}`,{
+        forceRefresh:forceRefresh===true,waitForCacheWrite:false,
+        staleWhileRevalidate:forceRefresh!==true,
+        onUpdate:documents=>{if(getAuth(app).currentUser?.uid===userId)publishDocuments(documents);}
+      });
+      if(getAuth(app).currentUser?.uid!==userId)return {success:false,entries:[]};
+      return publishDocuments(documents);
     } catch (error) {
       console.warn(`Universal search could not load ${source.collection}.`, error);
       return {success:false,entries:[]};
     }
   })).then(batches => {
-    const entries=batches.flatMap(batch=>batch.entries);
-    if(entries.length)window.addUniversalSearchPages?.(entries);
     return batches.map(batch=>batch.success);
   });
   window.cepUniversalLazyLoaders.push(loadSavedSearchNotes);
+  // Prepare cached sections while Home is idle, before the first search tap.
+  const warmHomeSearch=()=>void loadSavedSearchNotes();
+  if(window.requestIdleCallback)requestIdleCallback(warmHomeSearch,{timeout:1000});
+  else setTimeout(warmHomeSearch,0);
   window.refreshCepHomeSearch = async () => {
     // Finish any initial loads before replacing them, so older responses cannot
     // overwrite the manually refreshed index or its persistent cache.

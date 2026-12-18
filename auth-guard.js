@@ -111,6 +111,25 @@
 
     let signingOut = false;
 
+    async function clearLocalSearchIndex() {
+      if (!('indexedDB' in window)) return;
+      await new Promise(resolve => {
+        let request;
+        try { request = indexedDB.open('cep-search-cache-v1', 1); }
+        catch { resolve(); return; }
+        request.onupgradeneeded = () => request.result.createObjectStore('datasets', {keyPath:'key'});
+        request.onerror = request.onblocked = () => resolve();
+        request.onsuccess = () => {
+          const cache = request.result;
+          try {
+            const transaction = cache.transaction('datasets','readwrite');
+            transaction.objectStore('datasets').clear();
+            transaction.oncomplete = transaction.onerror = transaction.onabort = () => { cache.close(); resolve(); };
+          } catch { cache.close(); resolve(); }
+        };
+      });
+    }
+
     async function performSignOut() {
       if (signingOut) return;
       signingOut = true;
@@ -119,6 +138,7 @@
       localStorage.removeItem("cep-auth-device-mode");
       localStorage.removeItem("cep-auth-return-to");
       localStorage.setItem("cep-explicit-sign-out", String(Date.now()));
+      await clearLocalSearchIndex();
       await authSdk.signOut(auth);
       location.replace(`${LOGIN_PAGE}?signedOut=1`);
     }

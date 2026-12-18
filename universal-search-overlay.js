@@ -289,6 +289,9 @@ const persistentDatasetForKey = key => {
   return '';
 };
 let persistentSearchDbPromise;
+const searchCacheSessionEpoch=localStorage.getItem('cep-explicit-sign-out')||'';
+const searchCacheSavedTimes=new Map();
+const backgroundSearchRefreshes=new Map();
 const cacheSafeValue = value => {
   if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
   if (value instanceof Date) return { __cepSearchDate: value.getTime() };
@@ -334,13 +337,16 @@ export async function readPersistentSearchCache(key) {
       Number(dataset ? localStorage.getItem(`${persistentSearchDatasetInvalidationPrefix}${dataset}`) || 0 : 0)
     );
     if (!record || record.savedAt < invalidatedAt || Date.now() - record.savedAt >= persistentSearchCacheTtl) return undefined;
+    if((localStorage.getItem('cep-explicit-sign-out')||'')!==searchCacheSessionEpoch)return undefined;
+    searchCacheSavedTimes.set(key,record.savedAt);
     return reviveCachedValue(record.value);
   } catch { return undefined; }
 }
 export async function writePersistentSearchCache(key, value, savedAt = Date.now()) {
   try {
+    if((localStorage.getItem('cep-explicit-sign-out')||'')!==searchCacheSessionEpoch)return;
     const db = await openPersistentSearchCache();
-    if (!db) return;
+    if (!db || (localStorage.getItem('cep-explicit-sign-out')||'')!==searchCacheSessionEpoch) return;
     await new Promise(resolve => {
       const dataset = persistentDatasetForKey(key);
       const request = db.transaction(persistentSearchCacheStore, 'readwrite').objectStore(persistentSearchCacheStore)
@@ -378,13 +384,30 @@ const loadPersistentSearchValue = async (key, loader, forceRefresh = false, wait
     return value;
   }
 };
-export function loadPersistentSearchDocuments(db, collectionName, scope, { forceRefresh = false, waitForCacheWrite = true } = {}) {
-  // Version repaired datasets so older snapshots do not hide updated copy markup.
+export async function loadPersistentSearchDocuments(db, collectionName, scope, { forceRefresh = false, waitForCacheWrite = true, staleWhileRevalidate = false, onUpdate } = {}) {
   const version = ['nurseNotes','clinicalNotes','practiceNNotes'].includes(collectionName) ? 'v2' : 'v1';
-  return loadPersistentSearchValue(`${scope}:${collectionName}:documents:${version}`, async mustRefresh => {
-    const snapshot = await (mustRefresh ? getDocsFromServer : getDocs)(collection(db, collectionName));
-    return snapshot.docs.map(item => ({ id: item.id, data: item.data() }));
-  }, forceRefresh, waitForCacheWrite);
+  const key=`${scope}:${collectionName}:documents:${version}`;
+  const fetchDocuments=async mustRefresh=>{
+    const snapshot=await (mustRefresh ? getDocsFromServer : getDocs)(collection(db,collectionName));
+    return snapshot.docs.map(item=>({id:item.id,data:item.data()}));
+  };
+  if(staleWhileRevalidate&&!forceRefresh){
+    const cached=await readPersistentSearchCache(key);
+    if(cached!==undefined){
+      if(Date.now()-(searchCacheSavedTimes.get(key)||0)>5*60*1000){
+        if(!backgroundSearchRefreshes.has(key)){
+          const refresh=new Promise(resolve=>setTimeout(resolve,0)).then(()=>loadPersistentSearchValue(key,fetchDocuments,true,false));
+          backgroundSearchRefreshes.set(key,refresh);
+          refresh.finally(()=>{if(backgroundSearchRefreshes.get(key)===refresh)backgroundSearchRefreshes.delete(key);}).catch(()=>{});
+        }
+        backgroundSearchRefreshes.get(key).then(value=>{
+          if((localStorage.getItem('cep-explicit-sign-out')||'')===searchCacheSessionEpoch)onUpdate?.(value);
+        }).catch(error=>console.warn('Search background refresh unavailable:',collectionName,error.code||error.name));
+      }
+      return cached;
+    }
+  }
+  return loadPersistentSearchValue(key,fetchDocuments,forceRefresh,waitForCacheWrite);
 }
 const searchTextCache = new WeakMap();
 function getSearchText(entry) {
