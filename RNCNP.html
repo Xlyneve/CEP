@@ -3969,20 +3969,28 @@ function hideRationalePreview(anchor = rationalePreviewAnchor) {
   rationalePreviewAnchor = null;
 }
 
-function showRationalePreview(anchor, text, formatted) {
+function showRationalePreview(anchor, text, formatted, onEdit) {
   if (!text || !anchor.isConnected) return;
   if (!rationalePreview) {
     rationalePreview = document.createElement('div');
     rationalePreview.className = 'checklist-rationale-tooltip';
-    rationalePreview.setAttribute('role', 'tooltip');
+    rationalePreview.setAttribute('role', 'dialog');
+    rationalePreview.setAttribute('aria-label', 'Note rationale');
     rationalePreview.hidden = true;
     if (typeof rationalePreview.showPopover === 'function') rationalePreview.setAttribute('popover', 'manual');
     document.body.appendChild(rationalePreview);
     window.addEventListener('scroll', () => hideRationalePreview(), { capture: true, passive: true });
     window.addEventListener('resize', () => hideRationalePreview(), { passive: true });
+    document.addEventListener('pointerdown', event => {
+      if (rationalePreviewAnchor && !rationalePreview.contains(event.target) && !rationalePreviewAnchor.contains(event.target)) hideRationalePreview();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') hideRationalePreview(); });
   }
+  if (rationalePreviewAnchor === anchor && !rationalePreview.hidden) { hideRationalePreview(anchor); return; }
   rationalePreviewAnchor = anchor;
-  rationalePreview.innerHTML = formatRationaleHtml(text, formatted);
+  rationalePreview.innerHTML = `<div class="rationale-popup-text">${formatRationaleHtml(text, formatted)}</div><div class="rationale-popup-actions"><button type="button" class="rationale-popup-edit">Edit</button><button type="button" class="rationale-popup-close" aria-label="Close rationale">×</button></div>`;
+  rationalePreview.querySelector('.rationale-popup-edit').addEventListener('click', onEdit);
+  rationalePreview.querySelector('.rationale-popup-close').addEventListener('click', () => hideRationalePreview(anchor));
   rationalePreview.hidden = false;
   if (typeof rationalePreview.showPopover === 'function' && !rationalePreview.matches(':popover-open')) rationalePreview.showPopover();
   const rect = anchor.getBoundingClientRect();
@@ -4215,12 +4223,11 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     }, note);
   };
   rationaleBtn.addEventListener('click', editRationale);
-  rationaleIndicator.addEventListener('click', editRationale);
-  const showPreview = () => showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml);
-  row.addEventListener('mouseenter', showPreview);
-  row.addEventListener('mouseleave', () => { if (document.activeElement !== rationaleIndicator) hideRationalePreview(rationaleIndicator); });
-  rationaleIndicator.addEventListener('focus', showPreview);
-  rationaleIndicator.addEventListener('blur', () => hideRationalePreview(rationaleIndicator));
+  rationaleIndicator.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml, editRationale);
+  });
   updateRationale(rationale, rationaleHtml);
   optionsWrap.appendChild(rationaleIndicator);
   row.addEventListener('contextmenu', (event) => {
@@ -6788,7 +6795,7 @@ if (authReturnDraft) {
   padding: 24px; color: var(--text); overflow-y: auto;
 }
 .rationale-dialog::backdrop {
-  background: rgba(74,58,68,.24); backdrop-filter: blur(12px) saturate(120%);
+  background: rgba(74,58,68,.12);
 }
 .rationale-dialog h2 { margin: 0 0 12px; font-size: 20px; }
 .rationale-note-preview {
@@ -6826,8 +6833,10 @@ if (authReturnDraft) {
   border: 1px solid #e6d6ac; border-radius: 10px; background: #fff9e8;
   color: #493d27; box-shadow: 0 4px 16px #0002;
   font: 13px/1.5 system-ui, sans-serif; text-align: left;
-  white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none;
+  white-space: pre-wrap; overflow-wrap: anywhere;
 }
+.rationale-popup-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.rationale-popup-actions button { border: 1px solid #d5bd82; border-radius: 7px; background: #fff; color: inherit; cursor: pointer; padding: 3px 8px; }
 .checklist-rationale-tooltip[hidden] { display: none !important; }
 .checklist-rationale-tooltip::backdrop { background: transparent; pointer-events: none; }
 @media print { .checklist-rationale-indicator, .checklist-rationale-tooltip { display: none !important; } }
