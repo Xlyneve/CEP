@@ -14,6 +14,7 @@
     return {
       enabled: criteria.length > 0,
       title: cleanText(value?.title) || 'Criteria list',
+      outcome: cleanText(value?.outcome),
       guidance: cleanText(value?.guidance), criteria, itemIds,
       reviewNotes: cleanText(value?.reviewNotes), sourceUrl: cleanText(value?.sourceUrl),
       rule: {
@@ -49,8 +50,10 @@
     let templateId, items = [], groups = [], ticks = new Set();
     root.innerHTML = `
       <div class="abx-top"><h3 class="abx-title">Criteria list</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
+      <p class="abx-outcome hint" hidden></p>
       <div class="abx-editor" id="abxEditor" hidden>
         <label>Title<input data-abx-field="title" placeholder="Criteria list"></label>
+        <label>What are these criteria for? (Outcome when met)<input data-abx-field="outcome" placeholder="e.g. Antibiotic rule met, Can give OCP"></label>
         <label>Your list — one item per line<textarea data-abx-field="criteria" rows="5"></textarea></label>
         <label>Completion rule (optional)<select data-abx-field="mode"><option value="unset">Checklist only (no rule)</option><option value="count">At least a number of ticks</option><option value="all">All items ticked</option><option value="custom">Specific items / combinations</option></select></label>
         <label class="abx-count">Number of ticks needed<input data-abx-field="minimum" type="number" min="1" step="1" value="1"></label>
@@ -73,7 +76,7 @@
     const find = selector => root.querySelector(selector);
     const field = name => find(`[data-abx-field="${name}"]`);
     const getDefinition = () => normalise({
-      enabled: items.length > 0, title: field('title').value,
+      enabled: items.length > 0, title: field('title').value, outcome: field('outcome').value,
       criteria: items.map(item => item.text), itemIds: items.map(item => item.id),
       guidance: field('guidance').value, reviewNotes: field('reviewNotes').value, sourceUrl: field('sourceUrl').value,
       rule: { mode: field('mode').value, minimum: Number(field('minimum').value), groups }
@@ -82,7 +85,9 @@
       const definition = getDefinition(), result = evaluate(definition, ticks), status = find('.abx-status');
       const checkedCount = definition.itemIds.filter(id => ticks.has(id)).length;
       const progress = `${checkedCount} of ${definition.criteria.length} criteria checked.`;
-      status.textContent = definition.rule.mode === 'unset' ? progress : !result.valid ? 'Check your rule in Edit list / rule.' : result.met ? 'Your criteria rule is met.' : 'Your criteria rule is not met yet.';
+      let message = definition.rule.mode === 'unset' ? progress : !result.valid ? 'Check your rule in Edit list / rule.' : result.met ? 'Your criteria rule is met.' : 'Your criteria rule is not met yet.';
+      if (result.valid && definition.outcome) message = (result.met ? 'Criteria met: ' : 'Criteria not met for: ') + definition.outcome;
+      status.textContent = message;
       status.classList.toggle('has-matches', result.met);
       status.dataset.met = String(result.met);
       const { rule } = definition;
@@ -118,6 +123,9 @@
       find('.abx-assessment').hidden = !definition.enabled;
       find('.abx-empty').hidden = definition.enabled;
       find('.abx-title').textContent = definition.title;
+      const outcome = find('.abx-outcome');
+      outcome.hidden = !definition.outcome;
+      outcome.textContent = definition.outcome ? 'Outcome when met: ' + definition.outcome : '';
       find('.abx-guidance').textContent = definition.guidance;
       find('.abx-review').textContent = definition.reviewNotes;
       const source = find('.abx-source'), url = safeUrl(definition.sourceUrl);
@@ -139,7 +147,7 @@
     function setDefinition(value) {
       const definition = normalise(value); ticks = new Set();
       items = definition.criteria.map((text, index) => ({ id: definition.itemIds[index], text })); groups = definition.rule.groups;
-      for (const name of ['title', 'guidance', 'reviewNotes', 'sourceUrl']) field(name).value = definition[name];
+      for (const name of ['title', 'outcome', 'guidance', 'reviewNotes', 'sourceUrl']) field(name).value = definition[name];
       field('criteria').value = definition.criteria.join('\n'); field('mode').value = definition.rule.mode; field('minimum').value = definition.rule.minimum;
       renderGroups(); renderAssessment();
     }

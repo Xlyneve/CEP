@@ -3098,7 +3098,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
 </div>
 
   <script src="calculator.js?v=20"></script>
-<script src="antibiotic-checklist.js?v=20261218-general"></script>
+<script src="antibiotic-checklist.js?v=20261218-outcome"></script>
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -3958,6 +3958,43 @@ function setupChecklistRowDrag(row) {
   });
 }
 
+// Keep rationale previews outside the scrolling cards and above floating tools.
+let rationalePreview = null;
+let rationalePreviewAnchor = null;
+
+function hideRationalePreview(anchor = rationalePreviewAnchor) {
+  if (!rationalePreview || anchor !== rationalePreviewAnchor) return;
+  if (typeof rationalePreview.hidePopover === 'function' && rationalePreview.matches(':popover-open')) rationalePreview.hidePopover();
+  rationalePreview.hidden = true;
+  rationalePreviewAnchor = null;
+}
+
+function showRationalePreview(anchor, text, formatted) {
+  if (!text || !anchor.isConnected) return;
+  if (!rationalePreview) {
+    rationalePreview = document.createElement('div');
+    rationalePreview.className = 'checklist-rationale-tooltip';
+    rationalePreview.setAttribute('role', 'tooltip');
+    rationalePreview.hidden = true;
+    if (typeof rationalePreview.showPopover === 'function') rationalePreview.setAttribute('popover', 'manual');
+    document.body.appendChild(rationalePreview);
+    window.addEventListener('scroll', () => hideRationalePreview(), { capture: true, passive: true });
+    window.addEventListener('resize', () => hideRationalePreview(), { passive: true });
+  }
+  rationalePreviewAnchor = anchor;
+  rationalePreview.innerHTML = formatRationaleHtml(text, formatted);
+  rationalePreview.hidden = false;
+  if (typeof rationalePreview.showPopover === 'function' && !rationalePreview.matches(':popover-open')) rationalePreview.showPopover();
+  const rect = anchor.getBoundingClientRect();
+  const box = rationalePreview.getBoundingClientRect();
+  const margin = 8;
+  const left = Math.max(margin, Math.min(rect.right - box.width, innerWidth - box.width - margin));
+  const wantedTop = rect.top - box.height - margin >= margin ? rect.top - box.height - margin : rect.bottom + margin;
+  const top = Math.max(margin, Math.min(wantedTop, innerHeight - box.height - margin));
+  rationalePreview.style.left = left + 'px';
+  rationalePreview.style.top = top + 'px';
+}
+
 function openRationaleEditor(noteText, value, formatted, onSave, returnFocus) {
   const dialog = document.createElement('dialog');
   dialog.className = 'rationale-dialog dose-modal-card';
@@ -4156,14 +4193,11 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   const rationaleIndicator = document.createElement('button');
   rationaleIndicator.type = 'button';
   rationaleIndicator.className = 'checklist-rationale-indicator';
-  const rationaleTooltip = document.createElement('span');
-  rationaleTooltip.className = 'checklist-rationale-tooltip';
-  rationaleIndicator.appendChild(rationaleTooltip);
   const updateRationale = (value, formatted = '') => {
     row.dataset.rationale = String(value || '').trim();
     row.dataset.rationaleHtml = row.dataset.rationale ? sanitizeRationaleHtml(formatted) : '';
     rationaleIndicator.hidden = !row.dataset.rationale;
-    rationaleTooltip.innerHTML = formatRationaleHtml(row.dataset.rationale, row.dataset.rationaleHtml);
+    if (rationalePreviewAnchor === rationaleIndicator) hideRationalePreview(rationaleIndicator);
     rationaleIndicator.setAttribute('aria-label', `Rationale: ${row.dataset.rationale}. Click to edit.`);
     rationaleBtn.textContent = row.dataset.rationale ? 'Edit rationale' : 'Add rationale';
     row.classList.toggle('has-rationale', !!row.dataset.rationale);
@@ -4172,6 +4206,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     event.preventDefault();
     event.stopPropagation();
     optionsMenu.hidden = true;
+    hideRationalePreview(rationaleIndicator);
     openRationaleEditor(input.value, row.dataset.rationale, row.dataset.rationaleHtml, (value, formatted) => {
       const previousRationale = row.dataset.rationale;
       const previousHtml = row.dataset.rationaleHtml;
@@ -4181,6 +4216,11 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   };
   rationaleBtn.addEventListener('click', editRationale);
   rationaleIndicator.addEventListener('click', editRationale);
+  const showPreview = () => showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml);
+  row.addEventListener('mouseenter', showPreview);
+  row.addEventListener('mouseleave', () => { if (document.activeElement !== rationaleIndicator) hideRationalePreview(rationaleIndicator); });
+  rationaleIndicator.addEventListener('focus', showPreview);
+  rationaleIndicator.addEventListener('blur', () => hideRationalePreview(rationaleIndicator));
   updateRationale(rationale, rationaleHtml);
   optionsWrap.appendChild(rationaleIndicator);
   row.addEventListener('contextmenu', (event) => {
@@ -4342,6 +4382,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     const shouldDelete = confirm('Delete this note?');
 
     if (shouldDelete) {
+      hideRationalePreview(rationaleIndicator);
       row.remove();
     }
   });
@@ -4360,6 +4401,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
 function initEditableChecklist(id, seedItems = []) {
   const container = getField(id);
   if (!container) return;
+  if (rationalePreviewAnchor && container.contains(rationalePreviewAnchor)) hideRationalePreview();
 
   const placeholder = container.dataset.placeholder || 'Add item...';
 
@@ -6778,17 +6820,17 @@ if (authReturnDraft) {
 .checklist-rationale-indicator:focus-visible { outline: 2px solid #9b7940; outline-offset: 2px; }
 .checklist-rationale-indicator[hidden] { display: none; }
 .checklist-rationale-tooltip {
-  display: none; position: absolute; right: 0; bottom: calc(100% + 6px);
-  width: max-content; max-width: min(260px, 65vw); padding: 10px 12px;
+  position: fixed; inset: auto; z-index: 10000; margin: 0;
+  width: max-content; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100dvh - 16px);
+  padding: 10px 12px; overflow: auto; box-sizing: border-box;
   border: 1px solid #e6d6ac; border-radius: 10px; background: #fff9e8;
   color: #493d27; box-shadow: 0 4px 16px #0002;
   font: 13px/1.5 system-ui, sans-serif; text-align: left;
   white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none;
 }
-.checklist-row.has-rationale:hover { z-index: 4; }
-.checklist-row.has-rationale:hover .checklist-rationale-tooltip,
-.checklist-rationale-indicator:focus-visible .checklist-rationale-tooltip { display: block; }
-@media print { .checklist-rationale-indicator { display: none !important; } }
+.checklist-rationale-tooltip[hidden] { display: none !important; }
+.checklist-rationale-tooltip::backdrop { background: transparent; pointer-events: none; }
+@media print { .checklist-rationale-indicator, .checklist-rationale-tooltip { display: none !important; } }
 .card .checklist-options-wrap {
   position: relative;
   display: flex;
