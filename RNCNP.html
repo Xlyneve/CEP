@@ -4108,6 +4108,21 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus) {
 
 const noteCategories = ['Viral', 'Bacterial'];
 
+function categoryDotColor(category) {
+  const name = category.toLowerCase();
+  switch (name) {
+    case 'viral': return '#8963b4';
+    case 'bacterial': return '#407faa';
+    case 'allergic': return '#49855b';
+    case 'other': return '#929598';
+  }
+  // Keep custom colours stable across templates regardless of creation order.
+  const palette = ['#b27546','#418782','#ac607d','#927933','#786f9a','#a56351'];
+  let index = 0;
+  for (const char of name) index = (index * 31 + char.codePointAt(0)) % palette.length;
+  return palette[index];
+}
+
 function resolveNoteCategory(container, value) {
   const name = value.trim().replace(/\s+/g, ' ');
   const existing = [...container.querySelectorAll('.note-category')].map(group => group.dataset.category);
@@ -4130,6 +4145,7 @@ function moveChecklistNote(container, row, category) {
       group.dataset.category = category;
       const title = document.createElement('summary');
       title.textContent = category;
+      title.style.setProperty('--category-dot', categoryDotColor(category));
       const rows = document.createElement('div');
       rows.className = 'checklist-list';
       group.append(title, rows);
@@ -4317,6 +4333,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     button.className = 'checklist-menu-action';
     button.textContent = choice;
     button.dataset.choice = choice;
+    if (choice !== 'General') button.style.setProperty('--category-dot', categoryDotColor(choice === 'Other…' ? 'Other' : choice));
     button.onclick = event => {
       event.preventDefault();
       event.stopPropagation();
@@ -7161,6 +7178,18 @@ min-height: 14px !important;
   border-radius: 9px;
   background: white;
 }
+.note-category > summary::before,
+.note-category-actions button[data-choice]:not([data-choice="General"])::after {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--category-dot);
+}
+.note-category > summary::before { margin-right: 7px; }
+.note-category-actions button[data-choice]::after { margin-left: 7px; }
 .note-category > summary {
   overflow-wrap: anywhere;
   padding: 8px 10px;
