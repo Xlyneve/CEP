@@ -3984,6 +3984,7 @@ function hideRationalePreview(anchor = rationalePreviewAnchor) {
   if (typeof rationalePreview.hidePopover === 'function' && rationalePreview.matches(':popover-open')) rationalePreview.hidePopover();
   rationalePreview.hidden = true;
   anchor.closest('.checklist-row')?.classList.remove('rationale-preview-open');
+  anchor.closest('.checklist-row')?.classList.remove('rationale-hover');
   rationalePreviewAnchor = null;
 }
 
@@ -4009,6 +4010,7 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   clearTimeout(rationalePreviewHideTimer);
   if (rationalePreviewAnchor === anchor && !rationalePreview.hidden) return;
   rationalePreviewAnchor?.closest('.checklist-row')?.classList.remove('rationale-preview-open');
+  rationalePreviewAnchor?.closest('.checklist-row')?.classList.remove('rationale-hover');
   rationalePreviewAnchor = anchor;
   rationalePreview.innerHTML = formatRationaleHtml(text, formatted);
   rationalePreview.onclick = onEdit;
@@ -4238,6 +4240,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     rationaleIndicator.setAttribute('aria-label', `Rationale: ${row.dataset.rationale}. Click to edit.`);
     rationaleBtn.textContent = row.dataset.rationale ? 'Edit rationale' : 'Add rationale';
     row.classList.toggle('has-rationale', !!row.dataset.rationale);
+    if (!row.dataset.rationale) row.classList.remove('rationale-hover');
   };
   const editRationale = (event) => {
     event.preventDefault();
@@ -4253,8 +4256,14 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   };
   rationaleBtn.addEventListener('click', editRationale);
   const showPreview = () => showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml, editRationale);
-  row.addEventListener('mouseenter', () => scheduleRationalePreviewShow(rationaleIndicator, showPreview));
-  row.addEventListener('mouseleave', () => scheduleRationalePreviewHide(rationaleIndicator));
+  row.addEventListener('mouseenter', () => {
+    if (row.dataset.rationale) row.classList.add('rationale-hover');
+    scheduleRationalePreviewShow(rationaleIndicator, showPreview);
+  });
+  row.addEventListener('mouseleave', () => {
+    if (rationalePreviewAnchor !== rationaleIndicator) row.classList.remove('rationale-hover');
+    scheduleRationalePreviewHide(rationaleIndicator);
+  });
   rationaleIndicator.addEventListener('focus', showPreview);
   rationaleIndicator.addEventListener('blur', () => scheduleRationalePreviewHide(rationaleIndicator));
   rationaleIndicator.addEventListener('click', event => {
@@ -7015,23 +7024,20 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 }
 
 </style>
-<link rel="stylesheet" href="rncnp-theme.css?v=20261216-solid-shadows">
+<link rel="stylesheet" href="rncnp-theme.css?v=20261218-bright-selection">
 <link rel="stylesheet" href="antibiotic-checklist.css?v=20261218-header">
 <link rel="stylesheet" href="rncnp-mobile.css?v=6">
 <style>
   textarea#output.preview-box { line-height: 1.2; }
   html .card .checklist-row.selected textarea.checklist-note-text {
-    background: #e6dce9 !important;
-    border: 1px solid #a58eaf !important;
-    color: #3f3038 !important;
-    -webkit-text-fill-color: #3f3038 !important;
-    box-shadow: 0 0 0 2px rgba(165, 142, 175, .18) !important;
+    background: #ffec54 !important;
   }
-  html .card .checklist-row.has-rationale:not(.selected):is(:hover,.rationale-preview-open) textarea.checklist-note-text {
+  html .card .checklist-row.has-rationale:not(.selected):is(.rationale-hover,.rationale-preview-open) textarea.checklist-note-text {
     background: transparent !important;
   }
-  html .card .checklist-row.has-rationale:is(:hover,.rationale-preview-open) textarea.checklist-note-text {
-    border: 2px solid #d8893f !important;
+  html .card .checklist-row.has-rationale:is(.rationale-hover,.rationale-preview-open) textarea.checklist-note-text {
+    outline: 3px solid #d8893f !important;
+    outline-offset: 1px !important;
     box-shadow: none !important;
   }
 </style>
