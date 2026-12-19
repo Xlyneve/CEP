@@ -1600,6 +1600,10 @@ select option {
 
 .checklist-new-input {
   width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .checklist-delete {
@@ -3822,7 +3826,7 @@ function autoGrowChecklistTextarea(el) {
 
     // Batch writes and measurements so typing never measures layout in its input handler.
     fields.forEach(field => { field.style.height = 'auto'; });
-    const heights = fields.map(field => field.scrollHeight);
+    const heights = fields.map(field => field.scrollHeight + (field.classList.contains('checklist-new-input') ? field.offsetHeight - field.clientHeight : 0));
     fields.forEach((field, index) => { field.style.height = `${heights[index]}px`; });
   });
 }
@@ -4458,7 +4462,7 @@ function initEditableChecklist(id, seedItems = []) {
   container.innerHTML = `
     <div class="checklist-list"></div>
     <div class="checklist-add-row">
-      <input type="text" class="checklist-new-input" enterkeyhint="done" title="Press Enter to add" placeholder="${escapeHtml(placeholder)}">
+      <textarea rows="1" class="checklist-new-input" enterkeyhint="done" title="Press Enter to add" placeholder="${escapeHtml(placeholder)}"></textarea>
     </div>
   `;
 
@@ -4469,9 +4473,11 @@ function initEditableChecklist(id, seedItems = []) {
     if (!value) return;
     createChecklistRow(container, value, false);
     addInput.value = '';
+    autoGrowChecklistTextarea(addInput);
     addInput.focus();
   };
 
+  safeAddListener(addInput, 'input', () => autoGrowChecklistTextarea(addInput));
   safeAddListener(addInput, 'keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
