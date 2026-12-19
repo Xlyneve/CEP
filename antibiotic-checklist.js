@@ -192,7 +192,9 @@
   }
   function mount(root, { onDefinitionChange = () => {} } = {}) {
     let templateId, presentations = [], activeId = null, controller = null;
-    root.innerHTML = '<div class="abx-presentation-actions"><button type="button" class="glass-btn abx-add-presentation">+ Add criteria list</button><button type="button" class="glass-btn abx-edit-presentation" hidden>Edit</button></div><div class="abx-presentations"><label class="abx-presentation-picker">Criteria list<select aria-label="Choose criteria list"></select></label></div><p class="abx-choose hint">Choose a criteria list to review its items.</p><div class="abx-list"></div>';
+    root.innerHTML = '<div class="abx-presentation-actions"><button type="button" class="abx-add-presentation" aria-label="Add criteria list" title="Add criteria list">+</button><button type="button" class="abx-edit-presentation" aria-label="Edit criteria list" title="Edit criteria list" hidden>✎</button></div><div class="abx-presentations"><label class="abx-presentation-picker">Criteria list<select aria-label="Choose criteria list"></select></label></div><p class="abx-choose hint">Choose a criteria list to review its items.</p><div class="abx-list"></div>';
+    const addButton = root.querySelector('.abx-add-presentation');
+    const editButton = root.querySelector('.abx-edit-presentation');
     const picker = root.querySelector('.abx-presentation-picker');
     const select = picker.querySelector('select');
     const panel = root.querySelector('.abx-list');
@@ -210,7 +212,7 @@
       });
       select.value = activeId || '';
       root.querySelector('.abx-choose').hidden = !!activeId;
-      root.querySelector('.abx-edit-presentation').hidden = !activeId;
+      editButton.hidden = !activeId;
       panel.hidden = !activeId;
     }
     function showPresentation(id, openEditor = false, revealEmpty = false) {
@@ -233,8 +235,8 @@
       renderPicker();
     }
     select.addEventListener('change', () => showPresentation(select.value, false, true));
-    root.querySelector('.abx-edit-presentation').addEventListener('click', () => panel.querySelector('.abx-configure')?.click());
-    root.querySelector('.abx-add-presentation').addEventListener('click', () => {
+    editButton.addEventListener('click', () => panel.querySelector('.abx-configure')?.click());
+    addButton.addEventListener('click', () => {
       rememberCurrent();
       let number = presentations.length + 1;
       while (presentations.some(entry => entry.checklist.title === 'Criteria list ' + number)) number++;
