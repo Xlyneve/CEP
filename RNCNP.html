@@ -3611,7 +3611,7 @@ function splitPromptToItems(value) {
 
         return {
           text: String(v?.text || '').trim(),
-          ...(noteCategories.includes(v?.category) ? {category:v.category} : {}),
+          ...(typeof v?.category === 'string' && v.category.trim() ? {category:v.category} : {}),
           checked: !!v?.checked,
           lineBreak: !!v?.lineBreak,
           rationale: String(v?.rationale || ''),
@@ -4108,15 +4108,22 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus) {
 
 const noteCategories = ['Viral', 'Bacterial'];
 
+function resolveNoteCategory(container, value) {
+  const name = value.trim().replace(/\s+/g, ' ');
+  const existing = [...container.querySelectorAll('.note-category')].map(group => group.dataset.category);
+  return ['General', ...noteCategories, ...existing].find(item => item.toLowerCase() === name.toLowerCase()) || name;
+}
+
 function moveChecklistNote(container, row, category) {
+  category = resolveNoteCategory(container, category);
   const oldGroup = row.closest('.note-category');
   const general = container.querySelector('.checklist-list');
-  if (!noteCategories.includes(category)) {
+  if (!category || category === 'General') {
     delete row.dataset.category;
     general.append(row);
   } else {
     row.dataset.category = category;
-    let group = container.querySelector('details[data-category="' + category + '"]');
+    let group = [...container.querySelectorAll('.note-category')].find(item => item.dataset.category === category);
     if (!group) {
       group = document.createElement('details');
       group.className = 'note-category';
@@ -4126,8 +4133,9 @@ function moveChecklistNote(container, row, category) {
       const rows = document.createElement('div');
       rows.className = 'checklist-list';
       group.append(title, rows);
-      const bacterial = container.querySelector('details[data-category="Bacterial"]');
-      container.insertBefore(group, bacterial || container.querySelector('.checklist-add-row'));
+      const next = category === 'Viral' ? container.querySelector('.note-category')
+        : category === 'Bacterial' && [...container.querySelectorAll('.note-category')].find(el => el.dataset.category !== 'Viral');
+      container.insertBefore(group, next || container.querySelector('.checklist-add-row'));
       group.ontoggle = () => {
         if (group.open) rows.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
       };
@@ -4294,19 +4302,31 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   categories.className = 'note-category-actions';
   categories.setAttribute('role','group');
   categories.setAttribute('aria-label','Note category');
-  for (const choice of ['General', ...noteCategories]) {
+  function updateCategoryButtons() {
+    const current = row.dataset.category || 'General';
+    for (const option of categories.children) {
+      const active = option.dataset.choice === 'Other…'
+        ? current !== 'General' && !noteCategories.includes(current)
+        : option.dataset.choice === current;
+      option.setAttribute('aria-pressed',String(active));
+    }
+  }
+  for (const choice of ['General', ...noteCategories, 'Other…']) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'checklist-menu-action';
     button.textContent = choice;
-    button.setAttribute('aria-pressed',String(choice === (category || 'General')));
+    button.dataset.choice = choice;
     button.onclick = event => {
       event.preventDefault();
       event.stopPropagation();
       optionsMenu.hidden = true;
-      if (choice !== (row.dataset.category || 'General')) {
-        moveChecklistNote(container,row,choice);
-        for (const option of categories.children) option.setAttribute('aria-pressed',String(option === button));
+      const current = row.dataset.category || 'General';
+      const custom = current !== 'General' && !noteCategories.includes(current);
+      const name = choice === 'Other…' ? window.prompt('Category name', custom ? current : '') : choice;
+      if (name?.trim() && resolveNoteCategory(container,name) !== current) {
+        moveChecklistNote(container,row,name);
+        updateCategoryButtons();
         markTemplateDirty();
       }
       mobileOptionsBtn.focus();
@@ -4539,6 +4559,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   row.appendChild(note);
   row.appendChild(optionsWrap);
   moveChecklistNote(container,row,category);
+  updateCategoryButtons();
 
 
 }
@@ -7141,6 +7162,7 @@ min-height: 14px !important;
   background: white;
 }
 .note-category > summary {
+  overflow-wrap: anywhere;
   padding: 8px 10px;
   background: #f7f6f4;
   border-radius: 8px;
