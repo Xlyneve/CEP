@@ -47,9 +47,9 @@
     catch { return ''; }
   }
   function mountList(root, { onDefinitionChange = () => {} } = {}) {
-    let templateId, items = [], groups = [], ticks = new Set();
+    let templateId, items = [], groups = [], ticks = new Set(), savedDefinition = normalise(null);
     root.innerHTML = `
-      <div class="abx-top"><h3 class="abx-title">Criteria list</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
+      <div class="abx-top"><h3 class="abx-title">Criteria list</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit</button></div>
       <p class="abx-outcome hint" hidden></p>
       <div class="abx-editor" id="abxEditor" hidden>
         <label>Title<input data-abx-field="title" placeholder="Criteria list"></label>
@@ -64,9 +64,9 @@
           <label>Source link<input data-abx-field="sourceUrl" type="url" placeholder="https://..."></label>
           <button type="button" class="glass-btn abx-example">Use AOM example</button>
         </details>
-        <p class="hint">Use Save / Update to keep this list and rule in this template.</p>
+        <div class="abx-editor-actions"><button type="button" class="glass-btn abx-save">Save criteria list</button><button type="button" class="glass-btn abx-cancel">Cancel</button></div>
       </div>
-      <p class="abx-empty hint">This list is empty. Add items using Edit list / rule.</p>
+      <p class="abx-empty hint">This list is empty. Select Edit to add criteria.</p>
       <div class="abx-assessment" hidden><div class="abx-criteria"></div>
         <p class="abx-status" role="status" aria-live="polite"></p>
         <p class="abx-rule-summary hint"></p>
@@ -75,14 +75,15 @@
       </div>`;
     const find = selector => root.querySelector(selector);
     const field = name => find(`[data-abx-field="${name}"]`);
-    const getDefinition = () => normalise({
+    const getDraftDefinition = () => normalise({
       enabled: items.length > 0, title: field('title').value, outcome: field('outcome').value,
       criteria: items.map(item => item.text), itemIds: items.map(item => item.id),
       guidance: field('guidance').value, reviewNotes: field('reviewNotes').value, sourceUrl: field('sourceUrl').value,
       rule: { mode: field('mode').value, minimum: Number(field('minimum').value), groups }
     });
+    const getDefinition = () => savedDefinition;
     function updateStatus() {
-      const definition = getDefinition(), result = evaluate(definition, ticks), status = find('.abx-status');
+      const definition = getDraftDefinition(), result = evaluate(definition, ticks), status = find('.abx-status');
       const checkedCount = definition.itemIds.filter(id => ticks.has(id)).length;
       const progress = `${checkedCount} of ${definition.criteria.length} criteria checked.`;
       let message = definition.rule.mode === 'unset' ? progress : !result.valid ? 'Check your rule in Edit list / rule.' : result.met ? 'Your criteria rule is met.' : 'Your criteria rule is not met yet.';
@@ -106,7 +107,7 @@
           text.textContent = `${itemIndex + 1}. ${item.text}`;
           checkbox.addEventListener('change', () => {
             groups[index] = checkbox.checked ? [...group, item.id] : group.filter(id => id !== item.id);
-            renderGroups(); updateStatus(); onDefinitionChange();
+            renderGroups(); updateStatus();
           });
           label.append(checkbox, text); box.appendChild(label);
         });
@@ -114,12 +115,12 @@
           const warning = document.createElement('p'); warning.className = 'hint'; warning.textContent = 'An item in this option was changed or removed. Remove this option and choose its items again.'; box.appendChild(warning);
         }
         const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'glass-btn abx-remove-group'; remove.textContent = 'Remove option';
-        remove.addEventListener('click', () => { groups.splice(index, 1); renderGroups(); updateStatus(); onDefinitionChange(); });
+        remove.addEventListener('click', () => { groups.splice(index, 1); renderGroups(); updateStatus(); });
         box.appendChild(remove); container.appendChild(box);
       });
     }
     function renderAssessment() {
-      const definition = getDefinition();
+      const definition = getDraftDefinition();
       find('.abx-assessment').hidden = !definition.enabled;
       find('.abx-empty').hidden = definition.enabled;
       find('.abx-title').textContent = definition.title;
@@ -146,12 +147,22 @@
     }
     function setDefinition(value) {
       const definition = normalise(value); ticks = new Set();
+      savedDefinition = definition;
       items = definition.criteria.map((text, index) => ({ id: definition.itemIds[index], text })); groups = definition.rule.groups;
       for (const name of ['title', 'outcome', 'guidance', 'reviewNotes', 'sourceUrl']) field(name).value = definition[name];
       field('criteria').value = definition.criteria.join('\n'); field('mode').value = definition.rule.mode; field('minimum').value = definition.rule.minimum;
       renderGroups(); renderAssessment();
     }
-    find('.abx-configure').addEventListener('click', event => { const editor = find('.abx-editor'); editor.hidden = !editor.hidden; event.currentTarget.setAttribute('aria-expanded', String(!editor.hidden)); });
+    function closeEditor() { find('.abx-editor').hidden = true; find('.abx-configure').setAttribute('aria-expanded', 'false'); }
+    find('.abx-configure').addEventListener('click', event => {
+      const editor = find('.abx-editor');
+      if (!editor.hidden) { setDefinition(savedDefinition); closeEditor(); return; }
+      editor.hidden = false; event.currentTarget.setAttribute('aria-expanded', 'true');
+    });
+    find('.abx-save').addEventListener('click', () => {
+      savedDefinition = getDraftDefinition(); closeEditor(); renderAssessment(); onDefinitionChange();
+    });
+    find('.abx-cancel').addEventListener('click', () => { setDefinition(savedDefinition); closeEditor(); });
     find('.abx-editor').addEventListener('input', event => {
       const name = event.target.dataset.abxField; if (!name) return;
       if (name === 'criteria') {
@@ -160,10 +171,10 @@
         items = parseList(field('criteria').value).map(text => { const index = available.findIndex(item => item.text === text); return index < 0 ? { id: newId(), text } : available.splice(index, 1)[0]; });
         ticks = new Set([...ticks].filter(id => items.some(item => item.id === id)));
       }
-      renderGroups(); renderAssessment(); onDefinitionChange();
+      renderGroups(); renderAssessment();
     });
-    find('.abx-add-group').addEventListener('click', () => { groups.push([]); renderGroups(); updateStatus(); onDefinitionChange(); });
-    find('.abx-example').addEventListener('click', () => { setDefinition(AOM_EXAMPLE); onDefinitionChange(); });
+    find('.abx-add-group').addEventListener('click', () => { groups.push([]); renderGroups(); updateStatus(); });
+    find('.abx-example').addEventListener('click', () => { const previous = savedDefinition; setDefinition(AOM_EXAMPLE); savedDefinition = previous; });
     find('.abx-reset').addEventListener('click', () => { ticks.clear(); renderAssessment(); });
     setDefinition(null);
     return { getDefinition, setTemplate(id, definition, force = false) { if (id === templateId && !force) return; templateId = id; setDefinition(definition); find('.abx-editor').hidden = true; find('.abx-configure').setAttribute('aria-expanded', 'false'); } };
