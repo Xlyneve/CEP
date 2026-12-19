@@ -6695,6 +6695,36 @@ setupMinimalistChecklistToggle();
 setupMobileTopbar();
 setupPRToggleButtons();
 setupDesktopHeaderMinimize();
+function setupHeaderActionMenu() {
+  const menu = document.createElement('div');
+  menu.className = 'ohcon-action-menu';
+  menu.innerHTML = '<button type="button" class="glass-btn ohcon-action-toggle" aria-label="Open actions and tools" aria-expanded="false" aria-controls="ohconActionPanel">☰</button><div id="ohconActionPanel" class="ohcon-action-panel" hidden><div class="ohcon-action-section"><strong>Actions</strong></div><div class="ohcon-tool-section"><strong>Tools</strong></div></div>';
+  const actions = menu.querySelector('.ohcon-action-section');
+  const tools = menu.querySelector('.ohcon-tool-section');
+  const labels = { editTemplateDescription:'Edit description', showConsults:'Saved consults', fillTemplateBtn:'Load template', clearBtn:'Clear', printBtn:'Print template', loginBtn:'Sign in', logoutBtn:'Sign out', saveTemplateBtn:'Save template', editTemplateBtn:'Update template', deleteTemplateBtn:'Delete template', floatingGenerateBtn:'Generate summary', summaryNotesBtn:'Notes', healthPathwaysBtn:'HealthPathways', teWhatuKuraBtn:'Te Whatu Kura', npresBtn:'Prescribing guide' };
+  for (const child of [...topActions.children].filter(child => child !== criteriaButton)) {
+    if (child === authWrap) {
+      for (const button of child.querySelectorAll('button')) { button.textContent = labels[button.id]; button.className = 'glass-btn ohcon-menu-item'; actions.append(button); }
+    } else {
+      child.textContent = labels[child.id] || child.textContent;
+      child.className = 'glass-btn ohcon-menu-item'; actions.append(child);
+    }
+  }
+  for (const id of ['floatingGenerateBtn','summaryNotesBtn','healthPathwaysBtn','teWhatuKuraBtn','npresBtn']) {
+    const button = document.getElementById(id);
+    if (!button) continue;
+    button.textContent = labels[id]; button.className = 'glass-btn ohcon-menu-item'; tools.append(button);
+  }
+  topActions.append(menu);
+  const toggle = menu.querySelector('.ohcon-action-toggle');
+  const panel = menu.querySelector('.ohcon-action-panel');
+  const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded','false'); };
+  toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; toggle.setAttribute('aria-expanded', String(!panel.hidden)); });
+  panel.addEventListener('click', event => { if (event.target.closest('button')) close(); });
+  document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) close(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { close(); toggle.focus(); } });
+}
+setupHeaderActionMenu();
 setupPrivateNotesAutoGrow();
 setupDurationCheckboxes();
 setupSexCheckboxes();
@@ -7045,6 +7075,14 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 <link rel="stylesheet" href="rncnp-mobile.css?v=6">
 <style>
   textarea#output.preview-box { line-height: 1.2; }
+  .topbar .ohcon-action-menu { position: relative; flex: 0 0 auto; }
+  .topbar .ohcon-action-toggle { min-width: 38px; height: 38px; padding: 0 8px; }
+  .topbar .ohcon-action-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 100; width: min(270px, calc(100vw - 24px)); max-height: min(70dvh, 620px); overflow: auto; padding: 10px; border: 1px solid var(--stroke,#ccc); border-radius: 12px; background: var(--clinical-panel,#fff); box-shadow: 0 12px 30px #0003; }
+  .topbar .ohcon-action-panel[hidden] { display: none; }
+  .topbar .ohcon-action-section, .topbar .ohcon-tool-section { display: grid; gap: 5px; }
+  .topbar .ohcon-tool-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--stroke,#ddd); }
+  .topbar .ohcon-action-panel strong { font-size: 12px; padding: 3px 5px; }
+  .topbar .ohcon-action-panel .ohcon-menu-item { position: static !important; display: block; width: 100% !important; height: auto !important; min-height: 36px; padding: 7px 10px !important; text-align: left; flex: none !important; transform: none !important; }
   .topbar .criteria-header-button { position: relative; white-space: nowrap; }
   .topbar.minimized .criteria-header-button { width: auto !important; min-width: 30px; padding: 0 8px !important; flex-basis: auto !important; }
   .criteria-mobile-button { display: none; }
@@ -7067,6 +7105,5 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
   }
 </style>
 <script src="template-sidebar.js?v=20261216-audience"></script>
-<script src="rncnp-mobile-tools.js?v=3"></script>
 </body>
 </html>
