@@ -4129,6 +4129,28 @@ function resolveNoteCategory(container, value) {
   return ['General', ...noteCategories, ...existing].find(item => item.toLowerCase() === name.toLowerCase()) || name;
 }
 
+function refreshFindingCounts(container) {
+  const groups = [...container.querySelectorAll('.note-category')];
+  const exam = container.closest('.exam-finding-group');
+  if (exam) groups.push(exam);
+  for (const group of groups) {
+    const heading = group.querySelector(':scope > summary');
+    const count = [...group.querySelectorAll('.checklist-row.selected .checklist-note-text')]
+      .filter(input => input.value.trim()).length;
+    let badge = heading.querySelector('.finding-count');
+    if (!count) {
+      badge?.remove();
+      continue;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'finding-count';
+      heading.append(badge);
+    }
+    badge.textContent = count + ' selected';
+  }
+}
+
 function moveChecklistNote(container, row, category) {
   category = resolveNoteCategory(container, category);
   const oldGroup = row.closest('.note-category');
@@ -4344,6 +4366,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
       if (name?.trim() && resolveNoteCategory(container,name) !== current) {
         moveChecklistNote(container,row,name);
         updateCategoryButtons();
+        refreshFindingCounts(container);
         markTemplateDirty();
       }
       mobileOptionsBtn.focus();
@@ -4439,6 +4462,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   const setSelected = (selected) => {
     row.dataset.selected = selected ? 'true' : 'false';
     row.classList.toggle('selected', selected);
+    refreshFindingCounts(container);
 
     note.setAttribute(
       'aria-pressed',
@@ -4560,6 +4584,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
       const categoryGroup = row.closest('.note-category');
       row.remove();
       if (categoryGroup && !categoryGroup.querySelector('.checklist-row')) categoryGroup.remove();
+      refreshFindingCounts(container);
       markTemplateDirty();
       const group = container.closest('details.exam-finding-group');
       if (group && !container.querySelector('.checklist-row') && !container.querySelector('.checklist-new-input').value.trim()) {
@@ -4570,6 +4595,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   });
 
   input.addEventListener('input', () => {
+    if (row.classList.contains('selected')) refreshFindingCounts(container);
     autoGrowChecklistTextarea(input);
   });
 
@@ -4634,6 +4660,7 @@ function initEditableChecklist(id, seedItems = []) {
     item.category || ''
   );
 });
+  refreshFindingCounts(container);
 }
 
 function setChecklistItems(id, items = []) {
@@ -7174,6 +7201,20 @@ min-height: 14px !important;
 }
 
 /* Edit/delete popup */
+summary > .finding-count {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 2px 7px;
+  border: 1px solid #d8d6d0;
+  border-radius: 999px;
+  background: white;
+  color: #414141;
+  -webkit-text-fill-color: currentColor;
+  font: 600 12px/1.35 Tahoma, sans-serif;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+@media print { summary > .finding-count { display: none; } }
 .note-category {
   min-width: 0;
   border: 1px solid #dedbd4;
