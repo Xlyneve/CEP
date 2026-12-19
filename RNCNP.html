@@ -3963,13 +3963,22 @@ function setupChecklistRowDrag(row) {
 let rationalePreview = null;
 let rationalePreviewAnchor = null;
 let rationalePreviewHideTimer = null;
+let rationalePreviewShowTimer = null;
+
+function scheduleRationalePreviewShow(anchor, show) {
+  clearTimeout(rationalePreviewShowTimer);
+  clearTimeout(rationalePreviewHideTimer);
+  rationalePreviewShowTimer = setTimeout(() => { if (anchor.isConnected) show(); }, 250);
+}
 
 function scheduleRationalePreviewHide(anchor) {
+  clearTimeout(rationalePreviewShowTimer);
   clearTimeout(rationalePreviewHideTimer);
   rationalePreviewHideTimer = setTimeout(() => hideRationalePreview(anchor), 180);
 }
 
 function hideRationalePreview(anchor = rationalePreviewAnchor) {
+  clearTimeout(rationalePreviewShowTimer);
   if (!rationalePreview || anchor !== rationalePreviewAnchor) return;
   clearTimeout(rationalePreviewHideTimer);
   if (typeof rationalePreview.hidePopover === 'function' && rationalePreview.matches(':popover-open')) rationalePreview.hidePopover();
@@ -4003,12 +4012,19 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   rationalePreview.onclick = onEdit;
   rationalePreview.hidden = false;
   if (typeof rationalePreview.showPopover === 'function' && !rationalePreview.matches(':popover-open')) rationalePreview.showPopover();
-  const rect = anchor.getBoundingClientRect();
+  const rect = anchor.closest('.checklist-row')?.getBoundingClientRect() || anchor.getBoundingClientRect();
   const box = rationalePreview.getBoundingClientRect();
-  const margin = 8;
-  const left = Math.max(margin, Math.min(rect.right - box.width, innerWidth - box.width - margin));
-  const wantedTop = rect.top - box.height - margin >= margin ? rect.top - box.height - margin : rect.bottom + margin;
-  const top = Math.max(margin, Math.min(wantedTop, innerHeight - box.height - margin));
+  const margin = 8, gap = 10;
+  const roomRight = innerWidth - rect.right - margin - gap;
+  const roomLeft = rect.left - margin - gap;
+  let left, top;
+  if (roomRight >= box.width || roomLeft >= box.width) {
+    left = roomRight >= box.width ? rect.right + gap : rect.left - box.width - gap;
+    top = Math.max(margin, Math.min(rect.top, innerHeight - box.height - margin));
+  } else {
+    left = Math.max(margin, Math.min(rect.left, innerWidth - box.width - margin));
+    top = rect.bottom + gap + box.height <= innerHeight - margin ? rect.bottom + gap : Math.max(margin, rect.top - box.height - gap);
+  }
   rationalePreview.style.left = left + 'px';
   rationalePreview.style.top = top + 'px';
 }
@@ -4234,7 +4250,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   };
   rationaleBtn.addEventListener('click', editRationale);
   const showPreview = () => showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml, editRationale);
-  row.addEventListener('mouseenter', showPreview);
+  row.addEventListener('mouseenter', () => scheduleRationalePreviewShow(rationaleIndicator, showPreview));
   row.addEventListener('mouseleave', () => scheduleRationalePreviewHide(rationaleIndicator));
   rationaleIndicator.addEventListener('focus', showPreview);
   rationaleIndicator.addEventListener('blur', () => scheduleRationalePreviewHide(rationaleIndicator));
