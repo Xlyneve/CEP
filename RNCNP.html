@@ -3559,6 +3559,34 @@ function formatPrivateNoteHtml(value) {
   return wrapper.innerHTML;
 }
 
+// Only retain the inline formatting supported by rationale notes.
+function sanitizeRationaleHtml(value) {
+  const template = document.createElement('template');
+  template.innerHTML = String(value || '');
+  const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'MARK', 'SPAN', 'BR', 'DIV', 'P']);
+  template.content.querySelectorAll('script,style,iframe,object,embed').forEach(el => el.remove());
+  for (const el of template.content.querySelectorAll('*')) {
+    if (!allowedTags.has(el.tagName)) {
+      el.replaceWith(document.createTextNode(el.textContent || ''));
+      continue;
+    }
+    const bold = /^(bold|[6-9]00)$/.test(el.style.fontWeight);
+    const italic = el.style.fontStyle === 'italic';
+    const underline = el.style.textDecorationLine.split(' ').includes('underline');
+    const highlight = ['yellow', 'rgb(255, 255, 0)'].includes(el.style.backgroundColor);
+    for (const attr of Array.from(el.attributes)) el.removeAttribute(attr.name);
+    if (bold) el.style.fontWeight = 'bold';
+    if (italic) el.style.fontStyle = 'italic';
+    if (underline) el.style.textDecoration = 'underline';
+    if (highlight) el.style.backgroundColor = '#ffff00';
+  }
+  return template.innerHTML;
+}
+
+function formatRationaleHtml(text, formatted) {
+  return sanitizeRationaleHtml(formatted) || escapeHtml(text).replace(/\r?\n/g, '<br>');
+}
+
 function splitPromptToItems(value) {
   if (Array.isArray(value)) {
     return value
@@ -3576,6 +3604,7 @@ function splitPromptToItems(value) {
           checked: !!v?.checked,
           lineBreak: !!v?.lineBreak,
           rationale: String(v?.rationale || ''),
+          rationaleHtml: sanitizeRationaleHtml(v?.rationaleHtml),
           abnormal: !!v?.abnormal
         };
       })
@@ -3924,7 +3953,7 @@ function setupChecklistRowDrag(row) {
   });
 }
 
-function openRationaleEditor(noteText, value, onSave, returnFocus) {
+function openRationaleEditor(noteText, value, formatted, onSave, returnFocus) {
   const dialog = document.createElement('dialog');
   dialog.className = 'rationale-dialog dose-modal-card';
   dialog.setAttribute('aria-labelledby', 'rationaleEditorTitle');
@@ -3932,20 +3961,42 @@ function openRationaleEditor(noteText, value, onSave, returnFocus) {
     <form method="dialog">
       <h2 id="rationaleEditorTitle">Note rationale</h2>
       <p class="rationale-note-preview"></p>
-      <label for="rationaleEditorText">Why did you add this note?</label>
-      <textarea id="rationaleEditorText" placeholder="Write your reasoning here…" autofocus></textarea>
-      <p class="rationale-editor-hint">Clear the text and save to remove the rationale.</p>
+      <p id="rationaleEditorLabel">Why did you add this note?</p>
+      <div id="rationaleEditorText" class="rationale-editor-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rationaleEditorLabel" aria-describedby="rationaleEditorHint" aria-keyshortcuts="Control+B Control+U Control+H Meta+B Meta+U Meta+H" data-placeholder="Write your reasoning here…"></div>
+      <p class="rationale-editor-hint" id="rationaleEditorHint">Ctrl+B bold · Ctrl+U underline · Ctrl+H highlight. Clear the text and save to remove the rationale.</p>
       <div class="dose-modal-actions">
         <button type="button" class="rationale-cancel">Cancel</button>
         <button type="submit">Save rationale</button>
       </div>
     </form>`;
   dialog.querySelector('.rationale-note-preview').textContent = noteText;
-  const textarea = dialog.querySelector('textarea');
-  textarea.value = value;
+  const editor = dialog.querySelector('#rationaleEditorText');
+  editor.innerHTML = formatRationaleHtml(value, formatted);
+  editor.addEventListener('keydown', event => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    const commands = { b: 'bold', u: 'underline', h: 'hiliteColor' };
+    const command = commands[event.key.toLowerCase()];
+    if (!command) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (command === 'hiliteColor') {
+      const current = document.queryCommandValue('hiliteColor') || document.queryCommandValue('backColor');
+      const color = ['yellow', 'rgb(255, 255, 0)', '#ffff00'].includes(current) ? 'transparent' : '#ffff00';
+      if (!document.execCommand('hiliteColor', false, color)) document.execCommand('backColor', false, color);
+    } else document.execCommand(command, false, null);
+  });
+  const insertPlainText = (event, transfer) => {
+    event.preventDefault();
+    document.execCommand('insertText', false, transfer?.getData('text/plain') || '');
+  };
+  editor.addEventListener('paste', event => insertPlainText(event, event.clipboardData));
+  editor.addEventListener('drop', event => insertPlainText(event, event.dataTransfer));
   dialog.querySelector('form').addEventListener('submit', (event) => {
     event.preventDefault();
-    onSave(textarea.value);
+    const text = editor.innerText.trim();
+    const html = text ? sanitizeRationaleHtml(editor.innerHTML) : '';
+    const hasFormatting = /<(?:b|strong|i|em|u|mark)\b|<[^>]+ style=/i.test(html);
+    onSave(text, hasFormatting ? html : '');
     dialog.close();
   });
   dialog.querySelector('.rationale-cancel').addEventListener('click', () => dialog.close());
@@ -3960,11 +4011,16 @@ function openRationaleEditor(noteText, value, onSave, returnFocus) {
   }, { once: true });
   document.body.appendChild(dialog);
   dialog.showModal();
-  textarea.focus();
-  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  editor.focus();
+  const range = document.createRange();
+  range.selectNodeContents(editor);
+  range.collapse(false);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
-function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false) {
+function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false, rationaleHtml = '') {
   const list = container.querySelector('.checklist-list');
   if (!list) return;
 
@@ -4098,10 +4154,11 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   const rationaleTooltip = document.createElement('span');
   rationaleTooltip.className = 'checklist-rationale-tooltip';
   rationaleIndicator.appendChild(rationaleTooltip);
-  const updateRationale = (value) => {
+  const updateRationale = (value, formatted = '') => {
     row.dataset.rationale = String(value || '').trim();
+    row.dataset.rationaleHtml = row.dataset.rationale ? sanitizeRationaleHtml(formatted) : '';
     rationaleIndicator.hidden = !row.dataset.rationale;
-    rationaleTooltip.textContent = row.dataset.rationale;
+    rationaleTooltip.innerHTML = formatRationaleHtml(row.dataset.rationale, row.dataset.rationaleHtml);
     rationaleIndicator.setAttribute('aria-label', `Rationale: ${row.dataset.rationale}. Click to edit.`);
     rationaleBtn.textContent = row.dataset.rationale ? 'Edit rationale' : 'Add rationale';
     row.classList.toggle('has-rationale', !!row.dataset.rationale);
@@ -4110,15 +4167,16 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     event.preventDefault();
     event.stopPropagation();
     optionsMenu.hidden = true;
-    openRationaleEditor(input.value, row.dataset.rationale, (value) => {
+    openRationaleEditor(input.value, row.dataset.rationale, row.dataset.rationaleHtml, (value, formatted) => {
       const previousRationale = row.dataset.rationale;
-      updateRationale(value);
-      if (row.dataset.rationale !== previousRationale) markTemplateDirty();
+      const previousHtml = row.dataset.rationaleHtml;
+      updateRationale(value, formatted);
+      if (row.dataset.rationale !== previousRationale || row.dataset.rationaleHtml !== previousHtml) markTemplateDirty();
     }, note);
   };
   rationaleBtn.addEventListener('click', editRationale);
   rationaleIndicator.addEventListener('click', editRationale);
-  updateRationale(rationale);
+  updateRationale(rationale, rationaleHtml);
   optionsWrap.appendChild(rationaleIndicator);
   row.addEventListener('contextmenu', (event) => {
     if (row.classList.contains('editing')) return;
@@ -4334,7 +4392,8 @@ function initEditableChecklist(id, seedItems = []) {
     !!item.checked,
     !!item.lineBreak,
     item.rationale || '',
-    !!item.abnormal
+    !!item.abnormal,
+    item.rationaleHtml || ''
   );
 });
 }
@@ -4373,6 +4432,7 @@ function getChecklistItems(id) {
         checked: isSelected,
         lineBreak: hasLineBreak,
         rationale: row.dataset.rationale || '',
+        ...(row.dataset.rationaleHtml ? { rationaleHtml: row.dataset.rationaleHtml } : {}),
         abnormal: row.dataset.abnormal === 'true'
       };
     })
@@ -5806,7 +5866,7 @@ function printFilledTemplate() {
         <span class="box">${item.checked ? '☑' : '☐'}</span>
         <div>
           <div>${escapeHtml(item.text)}</div>
-          ${item.rationale?.trim() ? `<div class="print-rationale"><strong>Rationale</strong> ${escapeHtml(item.rationale.trim())}</div>` : ''}
+          ${item.rationale?.trim() ? `<div class="print-rationale"><strong>Rationale</strong> ${formatRationaleHtml(item.rationale.trim(), item.rationaleHtml)}</div>` : ''}
         </div>
       </div>
     `).join('');
@@ -6689,14 +6749,15 @@ if (authReturnDraft) {
   background: rgba(255,255,255,.45); font-size: 13px;
   max-height: 100px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.rationale-dialog label { display: block; font-size: 14px; font-weight: 600; }
-.rationale-dialog textarea {
+.rationale-dialog #rationaleEditorLabel { display: block; font-size: 14px; font-weight: 600; margin: 0; }
+.rationale-dialog .rationale-editor-text {
   width: 100%; min-height: 140px; max-height: 40dvh; margin-top: 8px;
   padding: 12px; border: 1px solid var(--stroke); border-radius: 12px;
   background: rgba(255,255,255,.65); color: var(--text); font: inherit;
-  line-height: 1.5; resize: vertical;
+  line-height: 1.5; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box;
 }
-.rationale-dialog textarea:focus { outline: 2px solid #b18aa4; outline-offset: 2px; }
+.rationale-editor-text:empty::before { content: attr(data-placeholder); color: var(--soft); pointer-events: none; }
+.rationale-dialog .rationale-editor-text:focus { outline: 2px solid var(--ohcon-selection-edge,#b18aa4); outline-offset: 2px; }
 .rationale-editor-hint { margin: 8px 0 18px; color: var(--soft); font-size: 12px; }
 .rationale-dialog .dose-modal-actions { flex-wrap: wrap; }
 .checklist-rationale-indicator {
