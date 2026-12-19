@@ -6747,13 +6747,16 @@ function setupHeaderActionMenu() {
   topActions.append(menu);
   const moveMedicationButton = () => {
     const medicationButton = document.getElementById('calcToggleBtn');
-    if (!medicationButton) return;
+    if (!medicationButton) return false;
     sizeHeaderIcon(medicationButton);
     medicationButton.title = 'Medication calculator';
     tools.append(medicationButton);
+    return true;
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', moveMedicationButton, { once: true });
-  else moveMedicationButton();
+  if (!moveMedicationButton()) {
+    const observer = new MutationObserver(() => { if (moveMedicationButton()) observer.disconnect(); });
+    observer.observe(document.body, { childList: true });
+  }
   const toggle = menu.querySelector('.ohcon-action-toggle');
   const panel = menu.querySelector('.ohcon-action-panel');
   const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded','false'); };
