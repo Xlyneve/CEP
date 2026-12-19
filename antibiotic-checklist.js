@@ -49,7 +49,7 @@
   function mountList(root, { onDefinitionChange = () => {} } = {}) {
     let templateId, items = [], groups = [], ticks = new Set(), savedDefinition = normalise(null);
     root.innerHTML = `
-      <div class="abx-top"><h3 class="abx-title">Criteria list</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit</button></div>
+      <div class="abx-top"><h3 class="abx-title">Criteria list</h3><button type="button" class="abx-configure" aria-expanded="false" aria-controls="abxEditor" hidden>Edit</button></div>
       <p class="abx-outcome hint" hidden></p>
       <div class="abx-editor" id="abxEditor" hidden>
         <label>Title<input data-abx-field="title" placeholder="Criteria list"></label>
@@ -192,7 +192,7 @@
   }
   function mount(root, { onDefinitionChange = () => {} } = {}) {
     let templateId, presentations = [], activeId = null, controller = null;
-    root.innerHTML = '<div class="abx-presentations"><label class="abx-presentation-picker">Criteria list<select aria-label="Choose criteria list"></select></label><button type="button" class="glass-btn abx-add-presentation">+ Add criteria list</button></div><p class="abx-choose hint">Choose a criteria list to review its items.</p><div class="abx-list"></div>';
+    root.innerHTML = '<div class="abx-presentation-actions"><button type="button" class="glass-btn abx-add-presentation">+ Add criteria list</button><button type="button" class="glass-btn abx-edit-presentation" hidden>Edit</button></div><div class="abx-presentations"><label class="abx-presentation-picker">Criteria list<select aria-label="Choose criteria list"></select></label></div><p class="abx-choose hint">Choose a criteria list to review its items.</p><div class="abx-list"></div>';
     const picker = root.querySelector('.abx-presentation-picker');
     const select = picker.querySelector('select');
     const panel = root.querySelector('.abx-list');
@@ -210,6 +210,7 @@
       });
       select.value = activeId || '';
       root.querySelector('.abx-choose').hidden = !!activeId;
+      root.querySelector('.abx-edit-presentation').hidden = !activeId;
       panel.hidden = !activeId;
     }
     function showPresentation(id, openEditor = false, revealEmpty = false) {
@@ -232,6 +233,7 @@
       renderPicker();
     }
     select.addEventListener('change', () => showPresentation(select.value, false, true));
+    root.querySelector('.abx-edit-presentation').addEventListener('click', () => panel.querySelector('.abx-configure')?.click());
     root.querySelector('.abx-add-presentation').addEventListener('click', () => {
       rememberCurrent();
       let number = presentations.length + 1;
