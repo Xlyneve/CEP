@@ -3961,9 +3961,16 @@ function setupChecklistRowDrag(row) {
 // Keep rationale previews outside the scrolling cards and above floating tools.
 let rationalePreview = null;
 let rationalePreviewAnchor = null;
+let rationalePreviewHideTimer = null;
+
+function scheduleRationalePreviewHide(anchor) {
+  clearTimeout(rationalePreviewHideTimer);
+  rationalePreviewHideTimer = setTimeout(() => hideRationalePreview(anchor), 180);
+}
 
 function hideRationalePreview(anchor = rationalePreviewAnchor) {
   if (!rationalePreview || anchor !== rationalePreviewAnchor) return;
+  clearTimeout(rationalePreviewHideTimer);
   if (typeof rationalePreview.hidePopover === 'function' && rationalePreview.matches(':popover-open')) rationalePreview.hidePopover();
   rationalePreview.hidden = true;
   rationalePreviewAnchor = null;
@@ -3977,6 +3984,8 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
     rationalePreview.setAttribute('role', 'dialog');
     rationalePreview.setAttribute('aria-label', 'Note rationale');
     rationalePreview.hidden = true;
+    rationalePreview.addEventListener('mouseenter', () => clearTimeout(rationalePreviewHideTimer));
+    rationalePreview.addEventListener('mouseleave', () => scheduleRationalePreviewHide(rationalePreviewAnchor));
     if (typeof rationalePreview.showPopover === 'function') rationalePreview.setAttribute('popover', 'manual');
     document.body.appendChild(rationalePreview);
     window.addEventListener('scroll', () => hideRationalePreview(), { capture: true, passive: true });
@@ -3986,11 +3995,11 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
     });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') hideRationalePreview(); });
   }
-  if (rationalePreviewAnchor === anchor && !rationalePreview.hidden) { hideRationalePreview(anchor); return; }
+  clearTimeout(rationalePreviewHideTimer);
+  if (rationalePreviewAnchor === anchor && !rationalePreview.hidden) return;
   rationalePreviewAnchor = anchor;
-  rationalePreview.innerHTML = `<div class="rationale-popup-text">${formatRationaleHtml(text, formatted)}</div><div class="rationale-popup-actions"><button type="button" class="rationale-popup-edit">Edit</button><button type="button" class="rationale-popup-close" aria-label="Close rationale">×</button></div>`;
+  rationalePreview.innerHTML = `<div class="rationale-popup-text">${formatRationaleHtml(text, formatted)}</div><div class="rationale-popup-actions"><button type="button" class="rationale-popup-edit">Edit</button></div>`;
   rationalePreview.querySelector('.rationale-popup-edit').addEventListener('click', onEdit);
-  rationalePreview.querySelector('.rationale-popup-close').addEventListener('click', () => hideRationalePreview(anchor));
   rationalePreview.hidden = false;
   if (typeof rationalePreview.showPopover === 'function' && !rationalePreview.matches(':popover-open')) rationalePreview.showPopover();
   const rect = anchor.getBoundingClientRect();
@@ -4223,10 +4232,15 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     }, note);
   };
   rationaleBtn.addEventListener('click', editRationale);
+  const showPreview = () => showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml, editRationale);
+  row.addEventListener('mouseenter', showPreview);
+  row.addEventListener('mouseleave', () => scheduleRationalePreviewHide(rationaleIndicator));
+  rationaleIndicator.addEventListener('focus', showPreview);
+  rationaleIndicator.addEventListener('blur', () => scheduleRationalePreviewHide(rationaleIndicator));
   rationaleIndicator.addEventListener('click', event => {
     event.preventDefault();
     event.stopPropagation();
-    showRationalePreview(rationaleIndicator, row.dataset.rationale, row.dataset.rationaleHtml, editRationale);
+    showPreview();
   });
   updateRationale(rationale, rationaleHtml);
   optionsWrap.appendChild(rationaleIndicator);
