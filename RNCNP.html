@@ -2351,6 +2351,42 @@ select option {
 .notes-drawer iframe { flex:1; width:100%; border:0; background:#fff; }
 @media (max-width:600px) { .reference-drawer,.reference-drawer.expanded { width:100vw; } .reference-expand-btn { display:none; } }
 @media (max-width:600px) { .notes-drawer,.notes-drawer.expanded { width:100vw; } .notes-expand-btn { display:none; } }
+/* Pinned drawers remain visible without covering the consultation. */
+.reference-drawer-action[aria-pressed="true"] {outline:2px solid var(--clinical-accent,#805b83)!important;outline-offset:1px;}
+body {--ohcon-left-pin-width:0px;--ohcon-right-pin-width:0px;--ohcon-pin-width:min(420px,32vw);--ohcon-pin-expanded-width:min(520px,40vw);}
+body.left-drawer-pinned {--ohcon-left-pin-width:var(--ohcon-pin-width);}
+body.right-drawer-pinned {--ohcon-right-pin-width:var(--ohcon-pin-width);}
+body.left-drawer-pinned.right-drawer-pinned {--ohcon-pin-width:min(350px,25vw);--ohcon-pin-expanded-width:min(430px,29vw);}
+body.left-drawer-pinned:has(#referenceDrawer.expanded) {--ohcon-left-pin-width:var(--ohcon-pin-expanded-width);}
+body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var(--ohcon-pin-expanded-width);}
+@media (min-width:761px) {
+  body.left-drawer-pinned .reference-drawer.pinned {width:var(--ohcon-left-pin-width);}
+  body.right-drawer-pinned .notes-drawer.pinned {width:var(--ohcon-right-pin-width);}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .page-shell {max-width:none;margin-left:var(--ohcon-left-pin-width);margin-right:var(--ohcon-right-pin-width);}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .layout {grid-template-columns:minmax(0,1fr);}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .main {min-width:0;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) #templateSidebarToggle {display:inline-flex;justify-self:start;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) #templateSidebarClose {display:block;float:right;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) #templateSidebar {display:none;position:fixed;top:80px;left:calc(var(--ohcon-left-pin-width) + 12px);width:min(440px,calc(100vw - var(--ohcon-left-pin-width) - var(--ohcon-right-pin-width) - 24px));height:auto;max-height:calc(100dvh - 100px);overflow-y:auto;z-index:61;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) #templateSidebar.templates-open {display:block;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .quick-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  body.left-drawer-pinned.right-drawer-pinned .consultation-grid {grid-template-columns:minmax(0,1fr);}
+  html body.right-drawer-pinned :is(.floating-generate,.floating-notes,.floating-healthpathways,.floating-tewhatakura,.floating-npres,#jumpConsult) {right:calc(var(--ohcon-right-pin-width) + 12px);}
+}
+@media (min-width:1181px) {
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .layout {grid-template-rows:auto minmax(0,1fr);}
+}
+@media (max-width:760px) {
+  body:is(.left-drawer-pinned,.right-drawer-pinned) {--ohcon-phone-pin-height:min(40dvh,300px);height:100dvh;overflow:hidden;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .page-shell {margin-top:var(--ohcon-phone-pin-height);height:calc(100dvh - var(--ohcon-phone-pin-height) - 74px);overflow:auto;overscroll-behavior:contain;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) :is(.reference-drawer,.notes-drawer).pinned {top:0;bottom:auto;width:100vw;height:var(--ohcon-phone-pin-height);}
+  body.left-drawer-pinned.right-drawer-pinned :is(.reference-drawer,.notes-drawer).pinned {width:50vw;}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .topbar {top:calc(var(--ohcon-phone-pin-height) + 8px);}
+  body:is(.left-drawer-pinned,.right-drawer-pinned) .topbar-toggle {top:calc(var(--ohcon-phone-pin-height) + 10px);}
+  :is(.reference-drawer,.notes-drawer).pinned .reference-drawer-header {padding:6px;gap:4px;min-height:44px;}
+  :is(.reference-drawer,.notes-drawer).pinned .reference-drawer-action {min-width:30px;height:32px;padding:0 5px;}
+}
+
 </style>
   <link rel="stylesheet" href="affected-pages-theme.css?v=20260826-3">
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
@@ -2364,6 +2400,7 @@ select option {
     <div class="reference-drawer-header">
       <div class="reference-drawer-title">HealthPathways</div>
       <a class="reference-drawer-action" id="referenceExternalLink" href="https://aucklandregion.communityhealthpathways.org/17240.htm" target="_blank" rel="noopener noreferrer" title="Open in new tab">↗</a>
+      <button class="reference-drawer-action" id="referencePinBtn" type="button" aria-label="Pin left panel" aria-pressed="false" title="Pin left panel">📌</button>
       <button class="reference-drawer-action reference-expand-btn" id="referenceExpandBtn" type="button" title="Expand panel">⤢</button>
       <button class="reference-drawer-action" id="referenceCloseBtn" type="button" title="Close panel">✕</button>
     </div>
@@ -2375,6 +2412,7 @@ select option {
     <div class="reference-drawer-header">
       <div class="reference-drawer-title">Notes</div>
       <a class="reference-drawer-action" id="notesExternalLink" href="https://xlyneve.github.io/CEP/chatgptx.html" target="_blank" rel="noopener noreferrer" title="Open in new tab">↗</a>
+      <button class="reference-drawer-action" id="notesPinBtn" type="button" aria-label="Pin right panel" aria-pressed="false" title="Pin right panel">📌</button>
       <button class="reference-drawer-action notes-expand-btn" id="notesExpandBtn" type="button" title="Expand panel">⤢</button>
       <button class="reference-drawer-action" id="notesCloseBtn" type="button" title="Close panel">✕</button>
     </div>
@@ -3558,6 +3596,24 @@ function joinList(items, separator = '\n') {
   return items.filter(Boolean).join(separator);
 }
 
+function setDrawerPinned(drawer, pinned) {
+  const left = drawer.id === 'referenceDrawer';
+  const side = left ? 'left' : 'right';
+  const prefix = left ? 'reference' : 'notes';
+  const button = document.getElementById(prefix + 'PinBtn');
+  drawer.classList.toggle('pinned', pinned);
+  document.body.classList.toggle(side + '-drawer-pinned', pinned);
+  document.getElementById(prefix + 'DrawerBackdrop').classList.toggle('open', drawer.classList.contains('open') && !pinned);
+  button.setAttribute('aria-pressed', String(pinned));
+  button.title = (pinned ? 'Unpin ' : 'Pin ') + side + ' panel';
+  button.setAttribute('aria-label', button.title);
+}
+
+function toggleDrawerPin(id) {
+  const drawer = document.getElementById(id);
+  if (drawer.classList.contains('open')) setDrawerPinned(drawer, !drawer.classList.contains('pinned'));
+}
+
 function openReferenceDrawer(title, url, source) {
   const drawer = document.getElementById('referenceDrawer');
   const drawerTitle = drawer.querySelector('.reference-drawer-title');
@@ -3576,7 +3632,7 @@ function openReferenceDrawer(title, url, source) {
   }
   frame.hidden = false;
   drawer.classList.add('open');
-  document.getElementById('referenceDrawerBackdrop').classList.add('open');
+  setDrawerPinned(drawer, drawer.classList.contains('pinned'));
   drawer.setAttribute('aria-hidden', 'false');
 }
 
@@ -3597,17 +3653,18 @@ function openTeWhatuKura() {
 function closeHealthPathways() {
   const drawer = document.getElementById('referenceDrawer');
   drawer.classList.remove('open', 'expanded');
-  document.getElementById('referenceDrawerBackdrop').classList.remove('open');
+  setDrawerPinned(drawer, false);
   drawer.setAttribute('aria-hidden', 'true');
 }
 
 document.getElementById('healthPathwaysBtn')?.addEventListener('click', openHealthPathways);
 document.getElementById('teWhatuKuraBtn')?.addEventListener('click', openTeWhatuKura);
 document.getElementById('referenceCloseBtn')?.addEventListener('click', closeHealthPathways);
+document.getElementById('referencePinBtn')?.addEventListener('click', () => toggleDrawerPin('referenceDrawer'));
 document.getElementById('referenceDrawerBackdrop')?.addEventListener('click', closeHealthPathways);
 document.getElementById('referenceExpandBtn')?.addEventListener('click', () => document.getElementById('referenceDrawer').classList.toggle('expanded'));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && document.getElementById('referenceDrawer')?.classList.contains('open')) closeHealthPathways();
+  if (event.key === 'Escape' && document.querySelector('#referenceDrawer.open:not(.pinned)')) closeHealthPathways();
 });
 
 const NOTES_URL = 'chatgptx.html';
@@ -3637,7 +3694,7 @@ function openRightDrawer(title, url) {
     frame.dataset.loadedUrl = url;
   }
   drawer.classList.add('open');
-  document.getElementById('notesDrawerBackdrop').classList.add('open');
+  setDrawerPinned(drawer, drawer.classList.contains('pinned'));
   drawer.setAttribute('aria-hidden', 'false');
   document.body.classList.add('right-drawer-open');
 }
@@ -3683,7 +3740,7 @@ function closeNotesDrawer() {
   const drawer = document.getElementById('notesDrawer');
   if (!drawer) return;
   drawer.classList.remove('open', 'expanded');
-  document.getElementById('notesDrawerBackdrop')?.classList.remove('open');
+  setDrawerPinned(drawer, false);
   drawer.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('right-drawer-open', 'right-drawer-expanded');
 }
@@ -3691,13 +3748,14 @@ function closeNotesDrawer() {
 document.getElementById('summaryNotesBtn')?.addEventListener('click', openNotesDrawer);
 document.getElementById('npresBtn')?.addEventListener('click', openNpresDrawer);
 document.getElementById('notesCloseBtn')?.addEventListener('click', closeNotesDrawer);
+document.getElementById('notesPinBtn')?.addEventListener('click', () => toggleDrawerPin('notesDrawer'));
 document.getElementById('notesDrawerBackdrop')?.addEventListener('click', closeNotesDrawer);
 document.getElementById('notesExpandBtn')?.addEventListener('click', () => {
   const expanded = document.getElementById('notesDrawer').classList.toggle('expanded');
   document.body.classList.toggle('right-drawer-expanded', expanded);
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && document.getElementById('notesDrawer')?.classList.contains('open')) closeNotesDrawer();
+  if (event.key === 'Escape' && document.querySelector('#notesDrawer.open:not(.pinned)')) closeNotesDrawer();
 });
 
 function joinNaturalList(items) {
@@ -6389,10 +6447,16 @@ const jumpConsult = getField('jumpConsult');
 const summaryHeading = getField('consultSummaryHeading');
 const consultMain = document.querySelector('.main');
 const desktopScroller = matchMedia('(min-width: 1181px)');
+const consultShell = document.querySelector('.page-shell');
+function activeConsultScroller() {
+  if (desktopScroller.matches) return consultMain;
+  if (audienceMobile.matches && document.body.matches('.left-drawer-pinned,.right-drawer-pinned')) return consultShell;
+  return document.scrollingElement;
+}
 let jumpToTop = false;
 function updateConsultJump() {
-  const frame = desktopScroller.matches ? consultMain : document.scrollingElement;
-  const top = desktopScroller.matches ? frame.getBoundingClientRect().top : 0;
+  const frame = activeConsultScroller();
+  const top = frame === document.scrollingElement ? 0 : frame.getBoundingClientRect().top;
   const nearEnd = frame.scrollTop > 0 && frame.scrollHeight - frame.scrollTop - frame.clientHeight < 32;
   jumpToTop = nearEnd || summaryHeading.getBoundingClientRect().top < top + Math.min(180, frame.clientHeight / 3);
   const label = jumpToTop ? 'Jump to top of consultation' : 'Jump to generated summary';
@@ -6405,13 +6469,14 @@ function updateConsultJump() {
 jumpConsult.onclick = () => {
   const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   if (jumpToTop) {
-    (desktopScroller.matches ? consultMain : window).scrollTo({top:0, behavior});
+    activeConsultScroller().scrollTo({top:0, behavior});
   } else {
     summaryHeading.scrollIntoView({block:'start', behavior});
   }
 };
 window.addEventListener('scroll', updateConsultJump, {passive:true});
 consultMain.addEventListener('scroll', updateConsultJump, {passive:true});
+consultShell.addEventListener('scroll', updateConsultJump, {passive:true});
 window.addEventListener('resize', updateConsultJump);
 new ResizeObserver(updateConsultJump).observe(consultMain.querySelector('.consultation-grid'));
 updateConsultJump();
