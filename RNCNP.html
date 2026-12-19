@@ -2427,6 +2427,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
     <button class="glass-btn criteria-header-button" type="button" id="openCriteriaList" style="width:auto!important;min-width:88px!important;flex:0 0 auto!important;padding:0 12px!important" aria-haspopup="dialog" aria-label="Criteria" title="Criteria">Criteria<span class="criteria-header-badge" hidden aria-hidden="true"></span></button>
     <button class="glass-btn header-btn" type="button" id="editTemplateDescription" aria-label="Edit template description" title="Edit template description">📝</button>
     <button class="glass-btn header-btn" id="showConsults" type="button" aria-label="Saved consults" title="Saved consults" data-full="🗂️ Saved consults" data-mini="🗂️">🗂️</button>
+    <button class="glass-btn header-btn" id="openNoteLibrary" type="button">My Library</button>
     <button class="glass-btn" id="fillTemplateBtn" style="display:none;">✨ Load</button>
     <button class="glass-btn" id="clearBtn">🧼 Clear</button>
     <button class="glass-btn header-btn" id="printBtn" data-full="🖨️ Print template" data-mini="🖨️">🖨️ Print</button>
@@ -3091,7 +3092,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, onSnapshot, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { saveAuthReturnDraft, takeAuthReturnDraft, restoreAuthReturnDraft } from './rncnp-auth-return.js?v=1';
 import { setupOhcon, audienceOf, templateMessage } from './ohcon-workflow.js?v=4';
 const authReturnDraft = takeAuthReturnDraft();
@@ -4374,7 +4375,17 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     categories.append(button);
   }
   optionsMenu.append(categories);
-  optionsMenu.appendChild(deleteBtn);
+  const saveNote = document.createElement('button');
+  saveNote.type = 'button';
+  saveNote.className = 'checklist-menu-action';
+  saveNote.textContent = 'Save to My Library';
+  saveNote.onclick = event => {
+    event.preventDefault();
+    event.stopPropagation();
+    optionsMenu.hidden = true;
+    saveLibraryNote(container.id,row);
+  };
+  optionsMenu.append(saveNote,deleteBtn);
 
   const rationaleIndicator = document.createElement('button');
   rationaleIndicator.type = 'button';
@@ -4671,11 +4682,11 @@ function clearChecklist(id) {
   initEditableChecklist(id, []);
 }
 
-function getChecklistItems(id) {
+function getChecklistItems(id, singleRow = null) {
   const container = getField(id);
   if (!container) return [];
 
-  return [...container.querySelectorAll('.checklist-row')]
+  return (singleRow ? [singleRow] : [...container.querySelectorAll('.checklist-row')])
     .map(row => {
       const lineBreakButton =
         row.querySelector('.line-break-toggle');
@@ -6850,6 +6861,310 @@ setupMinimalistChecklistToggle();
 setupMobileTopbar();
 setupPRToggleButtons();
 setupDesktopHeaderMinimize();
+// Reusable groups use the CEP account, independently of template ownership.
+function setupNoteLibrary() {
+  const sections = new Map([
+    ['hpcList', ['Presentation','Presenting symptoms']],
+    ['examGeneralList',['On Examination','General findings']],
+    ['examHeadNeckList',['On Examination','Head & Neck']],
+    ['examEntList',['On Examination','ENT']],
+    ['examOropharynxList',['On Examination','Oropharynx']],
+    ['examChestList',['On Examination','Chest']],
+    ['examAbdomenList',['On Examination','Abdomen']],
+    ['examOtherList',['On Examination','Other findings']],
+    ['assessmentList',['Assessment','Assessment']]
+  ]);
+  for (const [key,title] of Object.entries({
+    redFlags:'Red flags', investigations:'Investigations', managementPlan:'Management Plan',
+    followUp:'Follow up', advice:'Advice', safetyNet:'Safety netting'
+  })) {
+    sections.set(key+'PrimaryList',[title,'First line']);
+    sections.set(key+'SecondaryList',[title,'Next line']);
+  }
+  const audiences = {adult:'Adult',child:'Child',both:'Both'};
+  const path = id => [...new Set(sections.get(id))].join(' › ');
+  const normalize = s => s.trim().replace(/\s+/g,' ').toLowerCase();
+  function el(tag, text, cls) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  }
+  function button(text, action, cls) {
+    const b = el('button',text,cls);
+    b.type = 'button';
+    b.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      action();
+    };
+    return b;
+  }
+  const dialog = el('dialog');
+  dialog.id = 'noteLibrary';
+  dialog.setAttribute('aria-labelledby','libraryTitle');
+  document.body.append(dialog);
+  let groups = [], target, owner, ref, stop, session = 0, redraw, busy = false;
+  const status = el('p', '', 'lib-status');
+  status.setAttribute('role','status');
+  const body = el('div', '', 'lib-body');
+  function screen(title, subtitle) {
+    redraw = null;
+    status.textContent = '';
+    const heading = el('h2', title);
+    heading.id = 'libraryTitle';
+    const head = el('header');
+    head.append(heading,button('Close',()=>dialog.close()));
+    body.replaceChildren();
+    dialog.replaceChildren(head,el('p',subtitle,'lib-sub'),status,body);
+    dialog.scrollTop = 0;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+  function end() {
+    session++;
+    stop?.();
+    stop = redraw = ref = owner = target = null;
+    groups = [];
+    body.replaceChildren();
+    busy = body.inert = false;
+  }
+  dialog.onclose = () => { if (!dialog.open) end(); };
+  function authorized() {
+    return owner && owner === window.CEP_FIREBASE_AUTH?.currentUser?.uid;
+  }
+  async function start(id, single) {
+    end();
+    const token = session;
+    target = id;
+    screen('My Library',id ? path(id) : 'Reusable checklist groups');
+    dialog.showModal();
+    status.textContent = 'Connecting…';
+    try {
+      const ready = await window.CEP_AUTH_READY;
+      if (token !== session) return;
+      owner = window.CEP_FIREBASE_AUTH?.currentUser?.uid;
+      if (!ready || !owner) {
+        status.textContent = 'Sign in to CEP to use My Library.';
+        return;
+      }
+      ref = collection(getFirestore(window.CEP_FIREBASE_APP),'ohconUsers',owner,'noteLibrary');
+      const unsubscribe = onAuthStateChanged(window.CEP_FIREBASE_AUTH, () => {
+        if (token === session && !authorized()) dialog.close();
+      });
+      const detach = onSnapshot(ref, snap => {
+        if (token !== session || !authorized()) return;
+        groups = snap.docs.map(d=>({...d.data(),id:d.id}))
+          .filter(g=>sections.has(g.source) && Array.isArray(g.items))
+          .sort((a,b)=>a.name.localeCompare(b.name));
+        redraw?.();
+      }, () => {
+        if (token === session) status.textContent = 'Could not sync your library. Close and reopen to retry.';
+      });
+      stop = () => { unsubscribe(); detach(); };
+      if (single) edit({source:id,items:[single]});
+      else if (!id) browse();
+      else {
+        status.textContent = '';
+        const items = getChecklistItems(id);
+        const save = button('Save group to My Library',()=>edit({source:id,items}));
+        save.disabled = !items.length;
+        body.append(save,button('Insert from My Library',browse,'lib-primary'));
+      }
+    } catch {
+      if (token === session) status.textContent = 'My Library is unavailable. Please reopen it to retry.';
+    }
+  }
+  async function write(action, message) {
+    if (busy || !authorized()) return;
+    const token = session;
+    busy = body.inert = true;
+    status.textContent = 'Saving…';
+    try {
+      await action();
+      if (session === token) { browse(); status.textContent = message; }
+    } catch {
+      if (session === token) status.textContent = 'Could not save changes. Check your connection and try again.';
+    } finally {
+      if (token === session) busy = body.inert = false;
+    }
+  }
+  function browse() {
+    screen('My Library',target ? 'Insert into ' + path(target) : 'Reusable checklist groups');
+    const search = el('input');
+    search.type = 'search';
+    search.placeholder = 'Search groups, findings or categories';
+    search.setAttribute('aria-label',search.placeholder);
+    const results = el('div','','lib-results');
+    body.append(search,results);
+    redraw = () => {
+      results.replaceChildren();
+      const term = normalize(search.value);
+      const buckets = new Map();
+      for (const group of groups) {
+        const keywords = [path(group.source),group.name,audiences[group.audience],
+          ...group.items.flatMap(item=>[item.text,item.category])];
+        if (!normalize(keywords.join(' ')).includes(term)) continue;
+        const [section,sub] = sections.get(group.source);
+        const key = group.source === target ? 'Suggested · ' + path(target) : section;
+        if (!buckets.has(key)) buckets.set(key,new Map());
+        const subs = buckets.get(key);
+        if (!subs.has(sub)) subs.set(sub,[]);
+        subs.get(sub).push(group);
+      }
+      const sorted = [...buckets].sort(([a],[b])=>Number(b.startsWith('Suggested'))-Number(a.startsWith('Suggested')) || a.localeCompare(b));
+      for (const [title,subs] of sorted) {
+        const panel = el('details');
+        panel.open = !!term || !results.childElementCount || title === 'On Examination';
+        panel.append(el('summary',title));
+        for (const [sub,entries] of subs) {
+          if (sub !== title && !title.startsWith('Suggested')) panel.append(el('h3',sub));
+          for (const g of entries) {
+            const row = button(g.name,()=>preview(g),'lib-entry');
+            row.append(el('small', (audiences[g.audience] || 'Both')+' · '+g.items.length+(g.items.length===1?' note':' notes')));
+            panel.append(row);
+          }
+        }
+        results.append(panel);
+      }
+      if (!sorted.length) results.append(el('p',term ? 'No matching groups.' : 'Use ⋯ beside a checklist or note to save your first group.'));
+    };
+    search.oninput = redraw;
+    redraw();
+  }
+  function field(parent,title,value,kind='input') {
+    const label = el('label',title);
+    const control = el(kind);
+    control.value = value || '';
+    label.append(control);
+    parent.append(label);
+    return control;
+  }
+  function check(parent,title,checked) {
+    const label = el('label','','lib-check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = checked;
+    label.append(box,document.createTextNode(title));
+    parent.append(label);
+    return box;
+  }
+  function edit(g) {
+    screen(g.id ? 'Edit group' : 'Save to My Library',path(g.source));
+    const name = field(body,'Group name',g.name || (g.items.length===1 ? g.items[0].text : ''));
+    const age = field(body,'Audience','','select');
+    for (const [key,label] of Object.entries(audiences)) age.add(new Option(label,key));
+    age.value = g.audience || templateAudience || 'both';
+    body.append(el('p','Include reusable wording only. Remove patient details before saving. Untick notes to exclude them.'));
+    const editors = [];
+    function append(item) {
+      const card = el('div','','lib-card');
+      const include = check(card,'Include note',true);
+      const text = field(card,'Finding',item.text,'textarea');
+      const more = el('details');
+      more.append(el('summary',item.category || 'Note details'));
+      const category = field(more,'Category',item.category);
+      const rationale = field(more,'Rationale',item.rationale,'textarea');
+      const abnormal = check(more,'Abnormal marker',!!item.abnormal);
+      const line = check(more,'Start on new line',!!item.lineBreak);
+      card.append(more);
+      body.append(card);
+      editors.push(()=>{
+        if (!include.checked) return [];
+        const note = {text:text.value.trim(),category:category.value.trim(),rationale:rationale.value.trim(),
+          abnormal:abnormal.checked,lineBreak:line.checked};
+        if (item.rationaleHtml && note.rationale === item.rationale) note.rationaleHtml = sanitizeRationaleHtml(item.rationaleHtml);
+        return [note];
+      });
+    }
+    g.items.forEach(append);
+    const footer = el('footer');
+    footer.append(button('Add note',()=>{append({});body.append(footer);body.lastElementChild.previousElementSibling.querySelector('textarea').focus();}),
+      button('Cancel',browse),button('Save group',()=>{
+        const items = editors.flatMap(read=>read());
+        if (!name.value.trim() || !items.length || items.some(item=>!item.text)) {
+          status.textContent = 'Name the group and include at least one completed note.';
+          status.scrollIntoView({block:'nearest'});
+          return;
+        }
+        const data = {source:g.source,name:name.value.trim(),audience:age.value,items,updatedAt:serverTimestamp()};
+        write(()=>g.id ? updateDoc(doc(ref,g.id),data) : addDoc(ref,data),'Group saved.');
+      },'lib-primary'));
+    body.append(footer);
+  }
+  function preview(g) {
+    const id = target || g.source;
+    screen(g.name,path(g.source)+' · '+audiences[g.audience]);
+    body.append(el('p','Insert into '+path(id)+'. Copies start unselected. Matching text is skipped.'));
+    const picks = g.items.map(item=>{
+      const card = el('div','','lib-card');
+      const box = check(card,item.text,true);
+      const tags = [item.category,item.abnormal && 'Abnormal',item.lineBreak && 'New line'].filter(Boolean);
+      if (tags.length) card.append(el('small',tags.join(' · ')));
+      if (item.rationale) card.append(el('p',item.rationale));
+      body.append(card);
+      return box;
+    });
+    const footer = el('footer');
+    footer.append(button('Back',browse),button('Edit / rename',()=>edit(g)),
+      button('Delete',()=>{
+        if (confirm('Delete “'+g.name+'” from My Library? Existing copies will stay in templates.')) {
+          write(()=>deleteDoc(doc(ref,g.id)),'Group deleted.');
+        }
+      }),button('Insert selected',()=>{
+        if (!authorized()) return;
+        const container = getField(id);
+        const seen = new Set(getChecklistItems(id).map(item=>normalize(item.text)));
+        let added = 0;
+        g.items.forEach((item,index)=>{
+          if (!picks[index].checked || !item.text.trim() || seen.has(normalize(item.text))) return;
+          seen.add(normalize(item.text));
+          createChecklistRow(container,item.text,false,!!item.lineBreak,item.rationale || '',
+            !!item.abnormal,sanitizeRationaleHtml(item.rationaleHtml),item.category || '');
+          added++;
+        });
+        if (!added) {
+          status.textContent = 'Select a note that is not already in this checklist.';
+          status.scrollIntoView({block:'nearest'});
+          return;
+        }
+        const exam = container.closest('.exam-finding-group');
+        if (exam) exam.open = true;
+        refreshFindingCounts(container);
+        markTemplateDirty();
+        dialog.close();
+        container.scrollIntoView({block:'nearest'});
+      },'lib-primary'));
+    body.append(footer);
+  }
+  for (const [id] of sections) {
+    const container = getField(id);
+    const heading = container.closest('.exam-finding-group')?.querySelector('summary');
+    const trigger = button('⋯',()=>start(id),'lib-trigger');
+    trigger.setAttribute('aria-label','My Library · '+path(id));
+    trigger.title = 'Save or insert from My Library';
+    if (heading) heading.prepend(trigger);
+    else {
+      const label = container.parentElement;
+      const title = el('span',label.firstChild.textContent.trim(),'lib-heading');
+      title.append(trigger);
+      label.firstChild.replaceWith(title);
+      if (label.tagName === 'LABEL') {
+        const wrapper = el('div');
+        label.replaceWith(wrapper);
+        wrapper.append(...label.childNodes);
+      }
+    }
+  }
+  getField('openNoteLibrary').addEventListener('click',()=>start());
+  return (id,row) => {
+    const note = getChecklistItems(id,row)[0];
+    if (note) start(id,note);
+  };
+}
+
+const saveLibraryNote = setupNoteLibrary();
+
 function setupHeaderActionMenu() {
   const menu = document.createElement('div');
   menu.className = 'ohcon-action-menu';
@@ -6859,7 +7174,7 @@ function setupHeaderActionMenu() {
   tools.className = 'ohcon-header-tools';
   tools.style.setProperty('display', 'flex', 'important');
   tools.style.setProperty('position', 'static', 'important');
-  const labels = { editTemplateDescription:'Edit description', showConsults:'Saved consults', fillTemplateBtn:'Load template', clearBtn:'Clear', printBtn:'Print template', loginBtn:'Sign in', logoutBtn:'Sign out', saveTemplateBtn:'Save template', editTemplateBtn:'Update template', deleteTemplateBtn:'Delete template', floatingGenerateBtn:'Generate summary', summaryNotesBtn:'Notes', healthPathwaysBtn:'HealthPathways', teWhatuKuraBtn:'Te Whatu Kura', npresBtn:'Prescribing guide' };
+  const labels = { editTemplateDescription:'Edit description', showConsults:'Saved consults', openNoteLibrary:'My Library', fillTemplateBtn:'Load template', clearBtn:'Clear', printBtn:'Print template', loginBtn:'Sign in', logoutBtn:'Sign out', saveTemplateBtn:'Save template', editTemplateBtn:'Update template', deleteTemplateBtn:'Delete template', floatingGenerateBtn:'Generate summary', summaryNotesBtn:'Notes', healthPathwaysBtn:'HealthPathways', teWhatuKuraBtn:'Te Whatu Kura', npresBtn:'Prescribing guide' };
   const sizeMenuItem = button => {
     button.style.setProperty('justify-content', 'flex-start', 'important');
     button.style.setProperty('text-align', 'left', 'important');
@@ -7396,5 +7711,38 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
   }
 </style>
 <script src="template-sidebar.js?v=20261216-audience"></script>
+<style>
+html.theme-rncnp .card button.lib-trigger {
+  float:right; padding:0 6px!important; width:32px!important; min-height:28px!important;
+  border:0!important; background:transparent!important; color:#40464a!important;
+  box-shadow:none!important; font: bold 19px/1 Tahoma,sans-serif!important; cursor:pointer;
+}
+.exam-finding-label:has(.lib-trigger) {display:flow-root list-item; min-height:44px}
+.lib-heading {display:flex; align-items:center; justify-content:space-between; gap:6px}
+#noteLibrary {width:min(540px,94vw); max-height:86dvh; box-sizing:border-box; padding:0 18px 18px;
+  border:1px solid #292929; border-radius:16px; color:#293438; background:white;
+  font:15px/1.45 Tahoma,sans-serif; overflow-wrap:anywhere; overscroll-behavior:contain}
+#noteLibrary::backdrop {background:#18232d66}
+#noteLibrary :is(header,footer) {display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:white; padding:12px 0}
+#noteLibrary header {position:sticky; top:0; justify-content:space-between; border-bottom:3px solid #569ec9; z-index:1}
+#noteLibrary footer {border-top:1px solid #dedbd4; margin-top:12px}
+#noteLibrary h2 {font-size:20px; margin:0; flex:1}
+#noteLibrary h3 {font-size:15px; margin:12px 0 4px}
+#noteLibrary :is(button,input,select,textarea) {box-sizing:border-box; font:inherit; color:inherit; padding:9px; border:1px solid #a1adb1; border-radius:9px; background:white; max-width:100%}
+#noteLibrary button {cursor:pointer; font-weight:600; white-space:normal}
+#noteLibrary button:hover {background:#f0f7fa}
+#noteLibrary button:disabled {opacity:.55;cursor:default}
+#noteLibrary .lib-primary {background:#d4edf7;border-color:#39758c}
+#noteLibrary :is(.lib-body,.lib-results,.lib-card) {display:grid;grid-template-columns:minmax(0,1fr); gap:9px}
+#noteLibrary :is(.lib-card,details) {padding:10px;border:1px solid #dedbd4;border-radius:10px}
+#noteLibrary summary {cursor:pointer;background:#f7f6f4;font-weight:bold;padding:8px;border-radius:6px}
+#noteLibrary :is(input:not([type=checkbox]),select,textarea,.lib-entry) {width:100%;font-size:16px}
+#noteLibrary .lib-entry {display:grid;text-align:left;margin-top:6px}
+#noteLibrary small,.lib-sub {color:#475860;font-weight:400}
+#noteLibrary .lib-check {display:flex;align-items:center;gap:8px;white-space:pre-wrap}
+#noteLibrary input[type=checkbox] {width:18px;height:18px;flex:none}
+#noteLibrary textarea {min-height:70px;resize:vertical;overflow:auto}
+#noteLibrary .lib-status:empty {display:none}
+</style>
 </body>
 </html>
