@@ -2452,6 +2452,10 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
         </div>
 
 
+<details id="pathwayOptions">
+  <summary>Clinical pathways</summary>
+  <p>Choose sections for Viral and Bacterial checklists in the current template. Use Save or Update template to keep your changes.</p>
+</details>
 <p id="templateLoadStatus" role="status" hidden></p>
 <div class="template-list" id="templateList"></div>
       </aside>
@@ -2479,6 +2483,18 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
         
         </section>
 
+<div hidden><label>Clinical impression
+  <select id="pathwayImpression">
+    <option value="">Choose an impression</option>
+    <option>Viral</option><option>Likely viral</option><option>Uncertain</option>
+    <option>Likely bacterial</option><option>Bacterial</option>
+  </select>
+</label></div>
+<div id="pathwayBar" hidden role="group" aria-label="Clinical pathway">
+  <strong>Clinical pathway</strong>
+  <button type="button">All</button><button type="button">Viral</button>
+  <button type="button">Bacterial</button><button type="button">Uncertain</button>
+</div>
         <section class="consultation-grid">
       <div class="consult-time-row" aria-label="Consultation times">
         <label class="consult-time-field" for="startTime">
@@ -3398,6 +3414,169 @@ const privateNoteIds = [
   'privateConsultNote',
   'prescribingPrivateNote'
 ];
+
+// Pathway definitions belong to the template. Selection and impression belong to the consult.
+const pathwaySections = [
+  ['hpc','Presentation','hpcList','features'],
+  ['redFlags','Red flags','redFlagsSecondaryList','red flags'],
+  ['investigations','Investigations','investigationsSecondaryList','investigations'],
+  ['exam','On Examination','examOtherList','findings'],
+  ['assessment','Assessment','assessmentList','assessment'],
+  ['management','Management plan','managementPlanSecondaryList','management'],
+  ['prescribing','Prescribing (in Management Plan)','managementPlanSecondaryList','prescribing'],
+  ['followUp','Follow up','followUpSecondaryList','follow up'],
+  ['advice','Advice','adviceSecondaryList','advice'],
+  ['safety','Safety netting','safetyNetSecondaryList','safety netting']
+];
+const pathwayTypes = ['Viral','Bacterial'];
+const pathwayBar = getField('pathwayBar');
+const pathwayOptions = getField('pathwayOptions');
+const pathwayGroups = new Map();
+const pathwayId = (key,type) => 'pathway-' + key + '-' + type;
+const impression = getField('pathwayImpression');
+let pathwayView = 'All';
+
+function choosePathway(view) {
+  refreshPathwayFindings();
+  pathwayView = [...pathwayTypes,'Uncertain'].includes(view) ? view : 'All';
+  for (const button of pathwayBar.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.textContent === pathwayView));
+  }
+  for (const [key,block] of pathwayGroups) {
+    if (!['management','prescribing','followUp','advice'].includes(key)) continue;
+    for (const group of block.querySelectorAll('details')) {
+      const matches = !pathwayTypes.includes(pathwayView) || group.dataset.type === pathwayView;
+      group.open = matches || !!group.querySelector('.checklist-row.selected') ||
+        !!group.querySelector('.checklist-new-input')?.value.trim();
+    }
+  }
+}
+
+function addPathwaySection(key, label, anchor, noun, data = {}) {
+  const block = document.createElement('div');
+  block.className = 'pathway-block';
+  const fields = getField(anchor).closest('.section-fields');
+  if (key === 'assessment') {
+    const findings = document.createElement('div');
+    findings.id = 'pathwayFindings';
+    findings.className = 'hint';
+    block.append(impression.parentElement,findings);
+  }
+  const notes = fields.querySelector(':scope > .private-note-label');
+  fields.insertBefore(block,notes);
+  pathwayGroups.set(key, block);
+  for (const type of pathwayTypes) {
+    const group = document.createElement('details');
+    group.className = 'exam-finding-group';
+    group.dataset.type = type;
+    const heading = document.createElement('summary');
+    heading.className = 'exam-finding-label';
+    heading.textContent = type + ' ' + noun;
+    const list = document.createElement('div');
+    list.id = pathwayId(key,type);
+    list.className = 'editable-checklist';
+    list.dataset.placeholder = 'Add ' + type.toLowerCase() + ' item…';
+    group.append(heading,list);
+    block.append(group);
+    setChecklistItems(list.id, data[type] || []);
+    group.open = true;
+    const input = list.querySelector('.checklist-new-input');
+    input.value = data[type + 'Draft'] || '';
+    if (input.value) autoGrowChecklistTextarea(input);
+  }
+  if (key === 'hpc' || key === 'exam') {
+    block.addEventListener('input',refreshPathwayFindings);
+    block.addEventListener('click',() => queueMicrotask(refreshPathwayFindings),true);
+    block.addEventListener('keydown',() => queueMicrotask(refreshPathwayFindings));
+  }
+  block.addEventListener('input',markTemplateDirty);
+  block.addEventListener('change',markTemplateDirty);
+  block.addEventListener('click',e => {
+    if (e.target.closest('.checklist-row,button')) markTemplateDirty();
+  },true);
+}
+
+function readPathways(consult = false) {
+  const groups = {};
+  for (const [key] of pathwayGroups) {
+    const data = groups[key] = {};
+    for (const type of pathwayTypes) {
+      const id = pathwayId(key,type);
+      const items = getChecklistItems(id);
+      data[type] = consult ? items : items.map(item => ({...item,checked:false}));
+      if (consult) data[type + 'Draft'] = getField(id).querySelector('.checklist-new-input').value;
+    }
+  }
+  return consult ? {groups,view:pathwayView,impression:impression.value} : {groups};
+}
+
+function loadPathways(config, consult = false) {
+  for (const block of pathwayGroups.values()) block.remove();
+  pathwayGroups.clear();
+  impression.value = consult ? config?.impression || '' : '';
+  for (const section of pathwaySections) {
+    const key = section[0];
+    const data = config?.groups?.[key];
+    getField('enable-' + key).checked = !!data;
+    if (data) addPathwaySection(...section,data);
+  }
+  pathwayBar.hidden = !pathwayGroups.size;
+  choosePathway(consult ? config?.view : 'All');
+}
+
+function refreshPathwayFindings() {
+  const box = getField('pathwayFindings');
+  if (!box) return;
+  const lines = [...pathwaySummary('hpc'), ...pathwaySummary('exam')];
+  box.hidden = !lines.length;
+  box.textContent = lines.length ? 'Selected findings\n' + lines.join('\n') : '';
+}
+
+function pathwayPrintRows(key) {
+  if (!pathwayGroups.has(key)) return [];
+  const noun = pathwaySections.find(section => section[0] === key)[3];
+  const rows = pathwayTypes.map(type => ({
+    label:type + ' ' + noun, checklist:getChecklistItems(pathwayId(key,type))
+  }));
+  if (key === 'assessment' && impression.value) rows.unshift({label:'Clinical impression',value:impression.value});
+  return rows;
+}
+
+function pathwaySummary(key) {
+  return pathwayPrintRows(key).flatMap(row => {
+    if (row.value) return [row.label + ': ' + row.value];
+    const selected = row.checklist.filter(item => item.checked).map(item => item.text);
+    return selected.length ? [row.label + ': ' + selected.join(', ')] : [];
+  });
+}
+
+for (const section of pathwaySections) {
+  const [key,title] = section;
+  const label = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.id = 'enable-' + key;
+  label.append(box, title);
+  pathwayOptions.append(label);
+  box.onchange = () => {
+    if (box.checked) addPathwaySection(...section);
+    else {
+      const block = pathwayGroups.get(key);
+      if ((block.querySelector('.checklist-row') || [...block.querySelectorAll('textarea,select')].some(el=>el.value.trim())) &&
+          !confirm('Remove both pathways and their entries from ' + title + '?')) {
+        box.checked = true;
+        return;
+      }
+      if (key === 'assessment') impression.value = '';
+      block.remove();
+      pathwayGroups.delete(key);
+    }
+    markTemplateDirty();
+    pathwayBar.hidden = !pathwayGroups.size;
+    choosePathway(pathwayGroups.size ? pathwayView : 'All');
+  };
+}
+for (const button of pathwayBar.querySelectorAll('button')) button.onclick = () => choosePathway(button.textContent);
 
 function getField(id) {
   return document.getElementById(id);
@@ -4815,6 +4994,7 @@ function collectPromptFields() {
     managementPlanFreeText: getField('managementPlanFreeText')?.value.trim() || '',
     prescribingPrivateNote: getPrivateNoteHtml('prescribingPrivateNote'),
 
+    clinicalPathways: readPathways(),
     hpc: getChecklistItems('hpcList'),
     redFlagsPrimary: getChecklistItems('redFlagsPrimaryList'),
     redFlagsSecondary: getChecklistItems('redFlagsSecondaryList'),
@@ -4912,6 +5092,7 @@ function fillTemplatePrompts({keepCriteria = false} = {}) {
   resetSummaryEditor();
   const template = getActiveTemplate();
   if (!template) return;
+  loadPathways(template.prompts?.clinicalPathways);
   if (!keepCriteria) {
     antibioticChecklist.setTemplate(template.id, template.sharedCriteria, true);
     criteriaDirty = false;
@@ -5353,6 +5534,7 @@ async function signInUser() {
         try {
           saveAuthReturnDraft({
             templateId:activeTemplateId, audience:templateAudience, dirty:hasUnsavedTemplateEdits,
+    clinicalPathways:readPathways(true),
             checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
             patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
             regular:getField('prRegular')?.classList.contains('active'),
@@ -5629,6 +5811,7 @@ function buildSummaryText() {
   const historyParts = [sentence(openingLine)];
   if (presentationExtraText) historyParts.push(sentence(presentationExtraText));
 
+  historyParts.push(...pathwaySummary('hpc'), ...pathwaySummary('redFlags'));
   const redFlagsBlock = buildSplitChecklist(redFlagsPrimary, redFlagsSecondary)
     .split(/[\r\n\u2028\u2029]+/)
     .map(line => line.trim().replace(/\s+/g, ' '))
@@ -5714,6 +5897,7 @@ if (vitalBP) vitals.push(`BP: ${vitalBP}`);
 if (vitalSats) vitals.push(`Sats: ${vitalSats}`);
 if (vitalWE) vitals.push(`WE: ${vitalWE}`);
 
+  examParts.push(...pathwaySummary('exam'));
 if (vitals.length) examParts.push(`Vital signs:\n${joinList(vitals).trimStart()}`);
 if (examFreeText) examParts.push(sentence(examFreeText));
 
@@ -5724,12 +5908,14 @@ if (examParts.length) {
   const investigationsParts = [];
   const investigationsBlock = buildSplitChecklist(investigationsPrimary, investigationsSecondary);
   if (investigationsBlock) investigationsParts.push(investigationsBlock);
+  investigationsParts.push(...pathwaySummary('investigations'));
   if (investigationsFreeText) investigationsParts.push(sentence(investigationsFreeText));
 
   if (investigationsParts.length) {
     sections.push(`Investigations:\n${investigationsParts.filter(Boolean).join('\n')}`);
   }
 
+  assessment.push(...pathwaySummary('assessment'));
   if (assessment.length) {
     sections.push(`Assessment:\n${joinList(assessment)}`);
   }
@@ -5737,23 +5923,24 @@ if (examParts.length) {
   const managementParts = [];
   const managementBlock = buildSplitChecklist(managementPlanPrimary, managementPlanSecondary);
   if (managementBlock) managementParts.push(managementBlock);
+  managementParts.push(...pathwaySummary('management'), ...pathwaySummary('prescribing'));
   if (managementPlanFreeText) managementParts.push(sentence(managementPlanFreeText));
 
   if (managementParts.length) {
   sections.push(`Management Plan:\n${managementParts.filter(Boolean).join('\n')}`);
 }
 
-  const followUpBlock = buildSplitChecklist(followUpPrimary, followUpSecondary);
+  const followUpBlock = [buildSplitChecklist(followUpPrimary, followUpSecondary), ...pathwaySummary('followUp')].filter(Boolean).join('\n');
   if (followUpBlock) {
     sections.push(`Follow up:\n${followUpBlock}`);
   }
 
-  const adviceBlock = buildSplitChecklist(advicePrimary, adviceSecondary);
+  const adviceBlock = [buildSplitChecklist(advicePrimary, adviceSecondary), ...pathwaySummary('advice')].filter(Boolean).join('\n');
   if (adviceBlock) {
     sections.push(`Advice to parent / patient:\n${adviceBlock}`);
   }
 
-  const safetyNetBlock = buildSplitChecklist(safetyNetPrimary, safetyNetSecondary);
+  const safetyNetBlock = [buildSplitChecklist(safetyNetPrimary, safetyNetSecondary), ...pathwaySummary('safety')].filter(Boolean).join('\n');
   if (safetyNetBlock) {
     sections.push(`Safety netting provided to patient:\n${safetyNetBlock}`);
   }
@@ -5869,6 +6056,7 @@ function printFilledTemplate() {
         { label: 'Ethnicity', value: patientEthnicity },
         { label: 'Duration', value: durationParts.join(' ') },
         { label: 'Presenting symptoms / complaints', checklist: getChecklistItems('hpcList') },
+      ...pathwayPrintRows('hpc'),
         { label: 'Additional presentation text', value: presentationExtraText },
         { label: 'Private notes', value: presentationPrivateNote, private: true }
       ]
@@ -5878,6 +6066,7 @@ function printFilledTemplate() {
       rows: [
         { label: 'Red flags - first line', checklist: getChecklistItems('redFlagsPrimaryList') },
         { label: 'Red flags - next line', checklist: getChecklistItems('redFlagsSecondaryList') },
+      ...pathwayPrintRows('redFlags'),
         { label: 'Private notes', value: redFlagsPrivateNote, private: true }
       ]
     },
@@ -5891,6 +6080,7 @@ function printFilledTemplate() {
     { label: 'CHEST', checklist: getChecklistItems('examChestList') },
     { label: 'Abdomen', checklist: getChecklistItems('examAbdomenList') },
     { label: 'Other findings', checklist: getChecklistItems('examOtherList') },
+      ...pathwayPrintRows('exam'),
     { label: 'Additional findings', value: getField('examFreeText')?.value || '' },
     { label: 'Private notes', value: getPrivateNoteHtml('examPrivateNote'), private: true }
   ]
@@ -5906,6 +6096,7 @@ function printFilledTemplate() {
       rows: [
         { label: 'Investigations - first line', checklist: getChecklistItems('investigationsPrimaryList') },
         { label: 'Investigations - next line', checklist: getChecklistItems('investigationsSecondaryList') },
+      ...pathwayPrintRows('investigations'),
         { label: 'Additional investigation text', value: investigationsFreeText }
       ]
     },
@@ -5913,6 +6104,7 @@ function printFilledTemplate() {
       title: 'Assessment',
       rows: [
         { label: 'Assessment', checklist: getChecklistItems('assessmentList') },
+      ...pathwayPrintRows('assessment'),
         { label: 'Private consult note', value: privateConsultNote, private: true }
       ]
     },
@@ -5921,6 +6113,8 @@ function printFilledTemplate() {
       rows: [
         { label: 'Management plan - first line', checklist: getChecklistItems('managementPlanPrimaryList') },
         { label: 'Management plan - next line', checklist: getChecklistItems('managementPlanSecondaryList') },
+      ...pathwayPrintRows('management'),
+      ...pathwayPrintRows('prescribing'),
         { label: 'Additional management text', value: managementPlanFreeText },
         { label: 'Private notes', value: prescribingPrivateNote, private: true }
       ]
@@ -5928,6 +6122,7 @@ function printFilledTemplate() {
     {
       title: 'Follow up',
       rows: [
+      ...pathwayPrintRows('followUp'),
         { label: 'Follow up - first line', checklist: getChecklistItems('followUpPrimaryList') },
         { label: 'Follow up - next line', checklist: getChecklistItems('followUpSecondaryList') }
       ]
@@ -5935,6 +6130,7 @@ function printFilledTemplate() {
     {
       title: 'Advice to parent / patient',
       rows: [
+      ...pathwayPrintRows('advice'),
         { label: 'Advice - first line', checklist: getChecklistItems('advicePrimaryList') },
         { label: 'Advice - next line', checklist: getChecklistItems('adviceSecondaryList') }
       ]
@@ -5942,6 +6138,7 @@ function printFilledTemplate() {
     {
       title: 'Safety netting provided to patient',
       rows: [
+      ...pathwayPrintRows('safety'),
         { label: 'Safety netting - first line', checklist: getChecklistItems('safetyNetPrimaryList') },
         { label: 'Safety netting - next line', checklist: getChecklistItems('safetyNetSecondaryList') }
       ]
@@ -6213,7 +6410,8 @@ const printablePatientQrSection = patientQrLinks.length ? `
         ${printableSections}
         ${printablePatientQrSection}
       </div>
-    </body>
+    
+</body>
     </html>
   `);
 
@@ -6585,6 +6783,7 @@ const ohcon = setupOhcon({
       const value=el.type==='checkbox'||el.type==='radio' ? el.checked : el.isContentEditable ? el.innerHTML : el.value ?? '';
       return [[id,value]];
     })),
+    clinicalPathways:readPathways(true),
     checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
     patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition() || null,
     regular:getField('prRegular')?.classList.contains('active') || false,
@@ -6606,6 +6805,7 @@ const ohcon = setupOhcon({
         el.dispatchEvent(new Event('input',{bubbles:true}));
       }
       for (const id of checklistIds) setChecklistItems(id,draft.form.checklists[id] || []);
+      loadPathways(draft.form.clinicalPathways, true);
       renderPatientLinks(draft.form.patientLinks || []);
       if(draft.form.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,draft.form.antibiotic,true);
       for (const [id,active] of [['prRegular',draft.form.regular],['prIrregular',draft.form.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -6794,6 +6994,7 @@ if (authReturnDraft) {
   setAudienceSwitch(saved.audience);
   if (allTemplates().some(template=>template.id===saved.templateId)) activeTemplateId=saved.templateId;
   for (const id of checklistIds) if (Array.isArray(saved.checklists?.[id])) setChecklistItems(id,saved.checklists[id]);
+  loadPathways(saved.clinicalPathways, true);
   if (Array.isArray(saved.patientLinks)) renderPatientLinks(saved.patientLinks);
   if (saved.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,saved.antibiotic,true);
   for (const [id,active] of [['prRegular',saved.regular],['prIrregular',saved.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -6802,6 +7003,7 @@ if (authReturnDraft) {
   renderTemplates();syncHero();
   void finishPhoneSignIn();
 }
+
 
 </script>
 <style>
@@ -7193,5 +7395,17 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
   }
 </style>
 <script src="template-sidebar.js?v=20261216-audience"></script>
+<style>
+#pathwayFindings {white-space:pre-line;overflow-wrap:anywhere}
+#pathwayOptions {margin:8px 0;max-height:35vh;overflow:auto;font-size:.9rem}
+#pathwayOptions summary {font-weight:bold;cursor:pointer;padding:8px 0}
+#pathwayOptions label {display:flex;align-items:center;gap:8px;padding:6px 0}
+#pathwayOptions input {width:18px;height:18px;flex:none}
+#pathwayBar:not([hidden]) {display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:white;border:1px solid #ccc;padding:10px;border-radius:10px}
+#pathwayBar button {width:auto;min-height:36px;padding:6px 9px;border:1px solid #ccc;border-radius:8px;background:white;color:#292929;cursor:pointer}
+#pathwayBar button[aria-pressed=true] {background:#d4edf7;border-color:#39758c;font-weight:bold}
+.pathway-block {display:grid;gap:8px;min-width:0;grid-column:1/-1}
+@media(max-width:760px){#pathwayBar strong{width:100%}#pathwayBar button{flex:1;padding:6px 3px;font-size:13px}}
+</style>
 </body>
 </html>
