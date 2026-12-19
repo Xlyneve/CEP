@@ -6703,9 +6703,7 @@ function setupHeaderActionMenu() {
   const tools = document.createElement('div');
   tools.className = 'ohcon-header-tools';
   tools.style.setProperty('display', 'flex', 'important');
-  tools.style.setProperty('position', 'absolute', 'important');
-  topbar.style.setProperty('padding-bottom', '52px', 'important');
-  topActions.style.setProperty('position', 'relative', 'important');
+  tools.style.setProperty('position', 'static', 'important');
   const labels = { editTemplateDescription:'Edit description', showConsults:'Saved consults', fillTemplateBtn:'Load template', clearBtn:'Clear', printBtn:'Print template', loginBtn:'Sign in', logoutBtn:'Sign out', saveTemplateBtn:'Save template', editTemplateBtn:'Update template', deleteTemplateBtn:'Delete template', floatingGenerateBtn:'Generate summary', summaryNotesBtn:'Notes', healthPathwaysBtn:'HealthPathways', teWhatuKuraBtn:'Te Whatu Kura', npresBtn:'Prescribing guide' };
   const sizeMenuItem = button => {
     button.style.setProperty('width', '100%', 'important');
@@ -6715,6 +6713,16 @@ function setupHeaderActionMenu() {
     button.style.setProperty('padding', '7px 10px', 'important');
     button.style.setProperty('flex', 'none', 'important');
   };
+  const sizeHeaderIcon = button => {
+    button.className = 'glass-btn ohcon-header-tool';
+    button.style.setProperty('position', 'static', 'important');
+    button.style.setProperty('width', '38px', 'important');
+    button.style.setProperty('min-width', '38px', 'important');
+    button.style.setProperty('height', '38px', 'important');
+    button.style.setProperty('min-height', '38px', 'important');
+    button.style.setProperty('padding', '0', 'important');
+    button.style.setProperty('flex', '0 0 38px', 'important');
+  };
   for (const child of [...topActions.children].filter(child => child !== criteriaButton)) {
     if (child === authWrap) {
       for (const button of child.querySelectorAll('button')) { button.textContent = labels[button.id]; button.className = 'glass-btn ohcon-menu-item'; sizeMenuItem(button); actions.append(button); }
@@ -6723,17 +6731,20 @@ function setupHeaderActionMenu() {
       child.className = 'glass-btn ohcon-menu-item'; sizeMenuItem(child); actions.append(child);
     }
   }
-  for (const id of ['floatingGenerateBtn','summaryNotesBtn','healthPathwaysBtn','teWhatuKuraBtn','npresBtn']) {
+  for (const id of ['floatingGenerateBtn','summaryNotesBtn','healthPathwaysBtn','teWhatuKuraBtn','npresBtn','calcToggleBtn']) {
     const button = document.getElementById(id);
     if (!button) continue;
     if (id === 'healthPathwaysBtn') button.innerHTML = '<img src="healthpathways-favicon.png" alt="">';
     else if (id === 'teWhatuKuraBtn') button.innerHTML = '<img src="te-whata-kura-favicon.png" alt="">';
-    else button.textContent = ({floatingGenerateBtn:'📋',summaryNotesBtn:'💬',npresBtn:'℞'})[id];
-    button.className = 'glass-btn ohcon-header-tool';
-    button.title = labels[id]; button.setAttribute('aria-label', labels[id]);
+    else button.textContent = ({floatingGenerateBtn:'📋',summaryNotesBtn:'💬',npresBtn:'℞',calcToggleBtn:'💊'})[id];
+    sizeHeaderIcon(button);
+    button.title = labels[id] || 'Medication calculator'; button.setAttribute('aria-label', labels[id] || 'Medication calculator');
     tools.append(button);
   }
-  topActions.append(menu, tools);
+  topActions.insertBefore(tools, criteriaButton);
+  sizeHeaderIcon(jumpConsult);
+  topActions.insertBefore(jumpConsult, criteriaButton);
+  topActions.append(menu);
   const toggle = menu.querySelector('.ohcon-action-toggle');
   const panel = menu.querySelector('.ohcon-action-panel');
   const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded','false'); };
@@ -7093,8 +7104,6 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 <link rel="stylesheet" href="rncnp-mobile.css?v=6">
 <style>
   textarea#output.preview-box { line-height: 1.2; }
-  .topbar { padding-bottom: 52px; }
-  .topbar.minimized { padding-bottom: 48px; }
   .topbar .top-actions { position: relative; }
   .topbar .ohcon-action-menu { position: relative; flex: 0 0 auto; }
   .topbar .ohcon-action-toggle { min-width: 38px; height: 38px; padding: 0 8px; }
@@ -7103,7 +7112,7 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
   .topbar .ohcon-action-section { display: grid; gap: 5px; }
   .topbar .ohcon-action-panel strong { font-size: 12px; padding: 3px 5px; }
   .topbar .ohcon-action-panel .ohcon-menu-item { position: static !important; display: block; width: 100% !important; height: auto !important; min-height: 36px; padding: 7px 10px !important; text-align: left; flex: none !important; transform: none !important; }
-  .topbar .ohcon-header-tools { position: absolute; top: calc(100% + 8px); right: 0; display: flex; gap: 6px; align-items: center; }
+  .topbar .ohcon-header-tools { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; }
   .topbar .ohcon-header-tool { position: static !important; width: 38px !important; min-width: 38px !important; height: 38px !important; min-height: 38px !important; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 38px !important; }
   .topbar .ohcon-header-tool img { width: 18px; height: 18px; object-fit: contain; }
   .topbar .criteria-header-button { position: relative; white-space: nowrap; }
