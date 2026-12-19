@@ -1812,7 +1812,8 @@ select option {
   body.right-drawer-open .floating-notes,
   body.right-drawer-open .floating-healthpathways,
   body.right-drawer-open .floating-tewhatakura,
-  body.right-drawer-open .floating-npres {
+  body.right-drawer-open .floating-npres,
+  body.right-drawer-open .floating-criteria {
     right: calc(min(520px, 88vw) + 12px);
   }
 
@@ -1820,7 +1821,8 @@ select option {
   body.right-drawer-expanded .floating-notes,
   body.right-drawer-expanded .floating-healthpathways,
   body.right-drawer-expanded .floating-tewhatakura,
-  body.right-drawer-expanded .floating-npres {
+  body.right-drawer-expanded .floating-npres,
+  body.right-drawer-expanded .floating-criteria {
     right: min(calc(min(920px, 96vw) + 12px), calc(100vw - 56px));
   }
 }
@@ -2371,7 +2373,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
   body:is(.left-drawer-pinned,.right-drawer-pinned) #templateSidebar.templates-open {display:block;}
   body:is(.left-drawer-pinned,.right-drawer-pinned) .quick-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
   body.left-drawer-pinned.right-drawer-pinned .consultation-grid {grid-template-columns:minmax(0,1fr);}
-  html body.right-drawer-pinned :is(.floating-generate,.floating-notes,.floating-healthpathways,.floating-tewhatakura,.floating-npres,#jumpConsult) {right:calc(var(--ohcon-right-pin-width) + 12px);}
+  html body.right-drawer-pinned :is(.floating-generate,.floating-notes,.floating-healthpathways,.floating-tewhatakura,.floating-npres,.floating-criteria,#jumpConsult) {right:calc(var(--ohcon-right-pin-width) + 12px);}
 }
 @media (min-width:1181px) {
   body:is(.left-drawer-pinned,.right-drawer-pinned) .layout {grid-template-rows:auto minmax(0,1fr);}
@@ -2392,7 +2394,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
   <link rel="stylesheet" href="content-highlights.css?v=20261001-1">
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261206-focus-scope" defer></script>
-<link rel="stylesheet" href="./ohcon-workflow.css?v=34">
+<link rel="stylesheet" href="./ohcon-workflow.css?v=35">
 </head>
 <body>
   <div class="reference-drawer-backdrop" id="referenceDrawerBackdrop"></div>
@@ -2804,15 +2806,6 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
     </div>
   </div>
 
-  <button type="button" class="glass-btn" id="openCriteriaList" aria-haspopup="dialog"><span aria-hidden="true">☷</span> Open criteria list</button>
-  <dialog id="criteriaListDialog" class="ohcon-dialog" aria-labelledby="criteriaListTitle">
-    <div class="ohcon-criteria-heading">
-      <h2 id="criteriaListTitle">Management plan criteria</h2>
-      <form method="dialog"><button type="submit">Close</button></form>
-    </div>
-    <p>Shared across Adult, Child, and Both for this template.</p>
-    <section id="antibioticDecisionChecklist" class="abx-checklist" aria-label="Template antibiotic checklist"></section>
-  </dialog>
 
   <div class="quick-dose-row">
     <button type="button" class="quick-dose-btn" data-med="amoxClav" data-type="bites">
@@ -3016,6 +3009,15 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
     <button class="floating-healthpathways" id="healthPathwaysBtn" type="button" title="Open HealthPathways" aria-label="Open HealthPathways"><img class="floating-site-icon" src="healthpathways-favicon.png" alt="" aria-hidden="true"></button>
     <button class="floating-notes" id="summaryNotesBtn" type="button" title="Open Notes">💬</button>
     <button class="floating-generate" id="floatingGenerateBtn" title="Generate summary">📋</button>
+    <button type="button" class="floating-criteria glass-btn" id="openCriteriaList" aria-haspopup="dialog" aria-label="Open criteria lists" title="Open criteria lists"><span aria-hidden="true">☷</span></button>
+    <dialog id="criteriaListDialog" class="ohcon-dialog" aria-labelledby="criteriaListTitle">
+      <div class="ohcon-criteria-heading">
+        <h2 id="criteriaListTitle">Criteria lists</h2>
+        <form method="dialog"><button type="submit">Close</button></form>
+      </div>
+      <p>Create criteria for any part of the consultation. Shared across Adult, Child, and Both for this template.</p>
+      <section id="antibioticDecisionChecklist" class="abx-checklist" aria-label="Template criteria lists"></section>
+    </dialog>
     <button type="button" id="jumpConsult" aria-label="Jump to generated summary" aria-controls="consultSummaryHeading" title="Jump to generated summary">↓</button>
 
 <div id="doseEditModal" class="dose-modal hidden">
@@ -3096,7 +3098,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
 </div>
 
   <script src="calculator.js?v=20"></script>
-<script src="antibiotic-checklist.js?v=20261209-4"></script>
+<script src="antibiotic-checklist.js?v=20261218-general"></script>
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -3268,7 +3270,10 @@ const antibioticChecklist = window.CEPAntibioticChecklist.mount(document.getElem
 const criteriaDialog = document.getElementById('criteriaListDialog');
 const criteriaButton = document.getElementById('openCriteriaList');
 criteriaButton.addEventListener('click', () => criteriaDialog.showModal());
-criteriaDialog.addEventListener('close', () => criteriaButton.focus({preventScroll:true}));
+criteriaDialog.addEventListener('close', () => {
+  const focusTarget = criteriaButton.getClientRects().length ? criteriaButton : document.getElementById('rncnp-mobile-tools-toggle');
+  focusTarget?.focus({preventScroll:true});
+});
 
 function setupTemplateDirtyTracking() {
   const selectors = [
@@ -6936,6 +6941,6 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
   textarea#output.preview-box { line-height: 1.2; }
 </style>
 <script src="template-sidebar.js?v=20261216-audience"></script>
-<script src="rncnp-mobile-tools.js?v=1"></script>
+<script src="rncnp-mobile-tools.js?v=2"></script>
 </body>
 </html>

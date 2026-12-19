@@ -13,7 +13,7 @@
     });
     return {
       enabled: criteria.length > 0,
-      title: cleanText(value?.title) || 'Antibiotic checklist',
+      title: cleanText(value?.title) || 'Criteria list',
       guidance: cleanText(value?.guidance), criteria, itemIds,
       reviewNotes: cleanText(value?.reviewNotes), sourceUrl: cleanText(value?.sourceUrl),
       rule: {
@@ -48,11 +48,11 @@
   function mountList(root, { onDefinitionChange = () => {} } = {}) {
     let templateId, items = [], groups = [], ticks = new Set();
     root.innerHTML = `
-      <div class="abx-top"><h3 class="abx-title">Antibiotic checklist</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
+      <div class="abx-top"><h3 class="abx-title">Criteria list</h3><button type="button" class="glass-btn abx-configure" aria-expanded="false" aria-controls="abxEditor">Edit list / rule</button></div>
       <div class="abx-editor" id="abxEditor" hidden>
-        <label>Title<input data-abx-field="title" placeholder="Antibiotic checklist"></label>
+        <label>Title<input data-abx-field="title" placeholder="Criteria list"></label>
         <label>Your list — one item per line<textarea data-abx-field="criteria" rows="5"></textarea></label>
-        <label>When is your antibiotic rule met?<select data-abx-field="mode"><option value="unset">Choose your rule…</option><option value="count">At least a number of ticks</option><option value="all">All items ticked</option><option value="custom">Specific items / combinations</option></select></label>
+        <label>Completion rule (optional)<select data-abx-field="mode"><option value="unset">Checklist only (no rule)</option><option value="count">At least a number of ticks</option><option value="all">All items ticked</option><option value="custom">Specific items / combinations</option></select></label>
         <label class="abx-count">Number of ticks needed<input data-abx-field="minimum" type="number" min="1" step="1" value="1"></label>
         <div class="abx-custom" hidden><p class="hint">Each option is an alternative (OR). Within an option, all chosen items must be ticked together (AND). For one item alone, choose only that item.</p><div class="abx-groups"></div><button type="button" class="glass-btn abx-add-group">+ Add alternative</button></div>
         <details class="abx-extra"><summary>Optional notes / source</summary>
@@ -80,11 +80,13 @@
     });
     function updateStatus() {
       const definition = getDefinition(), result = evaluate(definition, ticks), status = find('.abx-status');
-      status.textContent = !result.valid ? 'Set your rule in Edit list / rule.' : result.met ? 'Your antibiotic rule is met.' : 'Your antibiotic rule is not met yet.';
+      const checkedCount = definition.itemIds.filter(id => ticks.has(id)).length;
+      const progress = `${checkedCount} of ${definition.criteria.length} criteria checked.`;
+      status.textContent = definition.rule.mode === 'unset' ? progress : !result.valid ? 'Check your rule in Edit list / rule.' : result.met ? 'Your criteria rule is met.' : 'Your criteria rule is not met yet.';
       status.classList.toggle('has-matches', result.met);
       status.dataset.met = String(result.met);
       const { rule } = definition;
-      find('.abx-rule-summary').textContent = !result.valid ? 'No prescribing decision is inferred.' : rule.mode === 'count' ? `Your rule: at least ${rule.minimum} tick${rule.minimum === 1 ? '' : 's'}.` : rule.mode === 'all' ? 'Your rule: all items.' : 'Your rule: ' + rule.groups.map(group => { const numbers = group.map(id => definition.itemIds.indexOf(id) + 1).join(' + '); return group.length > 1 ? '(' + numbers + ')' : numbers; }).join(' OR ');
+      find('.abx-rule-summary').textContent = rule.mode === 'unset' ? 'No rule configured.' : !result.valid ? 'No result is inferred until the rule is valid.' : rule.mode === 'count' ? `Your rule: at least ${rule.minimum} tick${rule.minimum === 1 ? '' : 's'}.` : rule.mode === 'all' ? 'Your rule: all items.' : 'Your rule: ' + rule.groups.map(group => { const numbers = group.map(id => definition.itemIds.indexOf(id) + 1).join(' + '); return group.length > 1 ? '(' + numbers + ')' : numbers; }).join(' OR ');
     }
     function renderGroups() {
       find('.abx-count').hidden = field('mode').value !== 'count';
@@ -171,7 +173,7 @@
   }
   function mount(root, { onDefinitionChange = () => {} } = {}) {
     let templateId, presentations = [], activeId = null, controller = null;
-    root.innerHTML = '<div class="abx-presentations"><label class="abx-presentation-picker">Presentation<select aria-label="Choose presentation"></select></label><button type="button" class="glass-btn abx-add-presentation">+ Add criteria list</button></div><p class="abx-choose hint">Choose the patient’s presentation to see its criteria.</p><div class="abx-list"></div>';
+    root.innerHTML = '<div class="abx-presentations"><label class="abx-presentation-picker">Criteria list<select aria-label="Choose criteria list"></select></label><button type="button" class="glass-btn abx-add-presentation">+ Add criteria list</button></div><p class="abx-choose hint">Choose a criteria list to review its items.</p><div class="abx-list"></div>';
     const picker = root.querySelector('.abx-presentation-picker');
     const select = picker.querySelector('select');
     const panel = root.querySelector('.abx-list');
@@ -182,7 +184,7 @@
     function renderPicker() {
       picker.hidden = presentations.length < 2;
       select.replaceChildren();
-      const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose presentation…'; select.appendChild(placeholder);
+      const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose criteria list…'; select.appendChild(placeholder);
       presentations.forEach((entry, index) => {
         const option = document.createElement('option'); option.value = entry.id;
         option.textContent = (index + 1) + '. ' + entry.checklist.title; select.appendChild(option);
@@ -214,8 +216,8 @@
     root.querySelector('.abx-add-presentation').addEventListener('click', () => {
       rememberCurrent();
       let number = presentations.length + 1;
-      while (presentations.some(entry => entry.checklist.title === 'Presentation ' + number)) number++;
-      const entry = { id: newId(), checklist: normalise({ enabled: true, title: 'Presentation ' + number }) };
+      while (presentations.some(entry => entry.checklist.title === 'Criteria list ' + number)) number++;
+      const entry = { id: newId(), checklist: normalise({ enabled: true, title: 'Criteria list ' + number }) };
       presentations.push(entry); showPresentation(entry.id, true); onDefinitionChange();
     });
     function load(value) {

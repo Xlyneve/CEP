@@ -124,7 +124,7 @@ window.__abxTest={seed(templates){window.__store={templates:structuredClone(temp
       const backup=await page.evaluate(()=>window.__store.writes.find(w=>w.name==='consultationTemplateBackups'));
       assert.deepEqual(backup.payload.templateData.prompts.antibioticChecklist.presentations[0].checklist.rule.groups,definition.rule.groups);
       await page.evaluate(()=>window.__abxTest.switch('a'));
-      assert((await root.locator('.abx-status').textContent()).includes('Set your rule'));
+      assert.equal(await root.locator('.abx-status').textContent(),'0 of 3 criteria checked.');
       await page.evaluate(id=>window.__abxTest.switch(id),saved.id);
       assert.equal(await root.locator('.abx-criterion').count(),2);
       await tick(0).check();assert.equal(await matched(),'false');await tick(1).check();assert.equal(await matched(),'true');

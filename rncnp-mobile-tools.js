@@ -1,6 +1,6 @@
 (() => {
   const mobile=matchMedia('(max-width:760px)');
-  const buttons=['floatingGenerateBtn','summaryNotesBtn','healthPathwaysBtn','teWhatuKuraBtn','npresBtn']
+  const buttons=['floatingGenerateBtn','summaryNotesBtn','healthPathwaysBtn','teWhatuKuraBtn','npresBtn','openCriteriaList']
     .map(id=>document.getElementById(id)).filter(Boolean);
   if(!buttons.length)return;
   const homes=buttons.map(button=>{const marker=document.createComment('mobile tools: '+button.id);button.before(marker);return {button,marker};});
