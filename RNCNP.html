@@ -4008,7 +4008,7 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   clearTimeout(rationalePreviewHideTimer);
   if (rationalePreviewAnchor === anchor && !rationalePreview.hidden) return;
   rationalePreviewAnchor = anchor;
-  rationalePreview.innerHTML = formatRationaleHtml(text, formatted);
+  rationalePreview.innerHTML = `<div class="checklist-rationale-content">${formatRationaleHtml(text, formatted)}</div>`;
   rationalePreview.onclick = onEdit;
   rationalePreview.hidden = false;
   if (typeof rationalePreview.showPopover === 'function' && !rationalePreview.matches(':popover-open')) rationalePreview.showPopover();
@@ -4017,14 +4017,20 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   const margin = 8, gap = 10;
   const roomRight = innerWidth - rect.right - margin - gap;
   const roomLeft = rect.left - margin - gap;
-  let left, top;
+  let left, top, placement;
   if (roomRight >= box.width || roomLeft >= box.width) {
-    left = roomRight >= box.width ? rect.right + gap : rect.left - box.width - gap;
+    placement = roomRight >= box.width ? 'right' : 'left';
+    left = placement === 'right' ? rect.right + gap : rect.left - box.width - gap;
     top = Math.max(margin, Math.min(rect.top, innerHeight - box.height - margin));
   } else {
     left = Math.max(margin, Math.min(rect.left, innerWidth - box.width - margin));
-    top = rect.bottom + gap + box.height <= innerHeight - margin ? rect.bottom + gap : Math.max(margin, rect.top - box.height - gap);
+    placement = rect.bottom + gap + box.height <= innerHeight - margin ? 'below' : 'above';
+    top = placement === 'below' ? rect.bottom + gap : Math.max(margin, rect.top - box.height - gap);
   }
+  rationalePreview.dataset.placement = placement;
+  rationalePreview.style.setProperty('--rationale-arrow-offset', placement === 'right' || placement === 'left'
+    ? Math.max(10, Math.min(box.height - 10, rect.top + Math.min(rect.height / 2, 18) - top)) + 'px'
+    : Math.max(10, Math.min(box.width - 10, anchor.getBoundingClientRect().left - left + 7)) + 'px');
   rationalePreview.style.left = left + 'px';
   rationalePreview.style.top = top + 'px';
 }
@@ -6860,12 +6866,21 @@ if (authReturnDraft) {
 .checklist-rationale-tooltip {
   position: fixed; inset: auto; z-index: 10000; margin: 0;
   width: max-content; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100dvh - 16px);
-  padding: 10px 12px; overflow: auto; box-sizing: border-box;
+  padding: 10px 12px; overflow: visible; box-sizing: border-box;
   border: 1px solid #e6d6ac; border-radius: 10px; background: #fff9e8;
   color: #493d27; box-shadow: 0 4px 16px #0002;
   font: 13px/1.5 system-ui, sans-serif; text-align: left;
   white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer;
 }
+.checklist-rationale-content { max-height: calc(100dvh - 38px); overflow: auto; }
+.checklist-rationale-tooltip::before {
+  content: ''; position: absolute; width: 10px; height: 10px; background: #fff9e8;
+  transform: rotate(45deg); pointer-events: none;
+}
+.checklist-rationale-tooltip[data-placement="right"]::before { left: -6px; top: calc(var(--rationale-arrow-offset) - 5px); border-left: 1px solid #e6d6ac; border-bottom: 1px solid #e6d6ac; }
+.checklist-rationale-tooltip[data-placement="left"]::before { right: -6px; top: calc(var(--rationale-arrow-offset) - 5px); border-right: 1px solid #e6d6ac; border-top: 1px solid #e6d6ac; }
+.checklist-rationale-tooltip[data-placement="below"]::before { top: -6px; left: calc(var(--rationale-arrow-offset) - 5px); border-left: 1px solid #e6d6ac; border-top: 1px solid #e6d6ac; }
+.checklist-rationale-tooltip[data-placement="above"]::before { bottom: -6px; left: calc(var(--rationale-arrow-offset) - 5px); border-right: 1px solid #e6d6ac; border-bottom: 1px solid #e6d6ac; }
 .checklist-rationale-tooltip[hidden] { display: none !important; }
 .checklist-rationale-tooltip::backdrop { background: transparent; pointer-events: none; }
 @media print { .checklist-rationale-indicator, .checklist-rationale-tooltip { display: none !important; } }
