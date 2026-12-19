@@ -6698,9 +6698,10 @@ setupDesktopHeaderMinimize();
 function setupHeaderActionMenu() {
   const menu = document.createElement('div');
   menu.className = 'ohcon-action-menu';
-  menu.innerHTML = '<button type="button" class="glass-btn ohcon-action-toggle" aria-label="Open actions and tools" aria-expanded="false" aria-controls="ohconActionPanel">☰</button><div id="ohconActionPanel" class="ohcon-action-panel" hidden><div class="ohcon-action-section"><strong>Actions</strong></div><div class="ohcon-tool-section"><strong>Tools</strong></div></div>';
+  menu.innerHTML = '<button type="button" class="glass-btn ohcon-action-toggle" aria-label="Open header actions" aria-expanded="false" aria-controls="ohconActionPanel">☰</button><div id="ohconActionPanel" class="ohcon-action-panel" hidden><div class="ohcon-action-section"><strong>Actions</strong></div></div>';
   const actions = menu.querySelector('.ohcon-action-section');
-  const tools = menu.querySelector('.ohcon-tool-section');
+  const tools = document.createElement('div');
+  tools.className = 'ohcon-header-tools';
   const labels = { editTemplateDescription:'Edit description', showConsults:'Saved consults', fillTemplateBtn:'Load template', clearBtn:'Clear', printBtn:'Print template', loginBtn:'Sign in', logoutBtn:'Sign out', saveTemplateBtn:'Save template', editTemplateBtn:'Update template', deleteTemplateBtn:'Delete template', floatingGenerateBtn:'Generate summary', summaryNotesBtn:'Notes', healthPathwaysBtn:'HealthPathways', teWhatuKuraBtn:'Te Whatu Kura', npresBtn:'Prescribing guide' };
   const sizeMenuItem = button => {
     button.style.setProperty('width', '100%', 'important');
@@ -6721,9 +6722,14 @@ function setupHeaderActionMenu() {
   for (const id of ['floatingGenerateBtn','summaryNotesBtn','healthPathwaysBtn','teWhatuKuraBtn','npresBtn']) {
     const button = document.getElementById(id);
     if (!button) continue;
-    button.textContent = labels[id]; button.className = 'glass-btn ohcon-menu-item'; sizeMenuItem(button); tools.append(button);
+    if (id === 'healthPathwaysBtn') button.innerHTML = '<img src="healthpathways-favicon.png" alt="">';
+    else if (id === 'teWhatuKuraBtn') button.innerHTML = '<img src="te-whata-kura-favicon.png" alt="">';
+    else button.textContent = ({floatingGenerateBtn:'📋',summaryNotesBtn:'💬',npresBtn:'℞'})[id];
+    button.className = 'glass-btn ohcon-header-tool';
+    button.title = labels[id]; button.setAttribute('aria-label', labels[id]);
+    tools.append(button);
   }
-  topActions.append(menu);
+  topActions.append(menu, tools);
   const toggle = menu.querySelector('.ohcon-action-toggle');
   const panel = menu.querySelector('.ohcon-action-panel');
   const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded','false'); };
@@ -7083,14 +7089,19 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 <link rel="stylesheet" href="rncnp-mobile.css?v=6">
 <style>
   textarea#output.preview-box { line-height: 1.2; }
+  .topbar { padding-bottom: 52px; }
+  .topbar.minimized { padding-bottom: 48px; }
+  .topbar .top-actions { position: relative; }
   .topbar .ohcon-action-menu { position: relative; flex: 0 0 auto; }
   .topbar .ohcon-action-toggle { min-width: 38px; height: 38px; padding: 0 8px; }
   .topbar .ohcon-action-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 100; width: min(270px, calc(100vw - 24px)); max-height: min(70dvh, 620px); overflow: auto; padding: 10px; border: 1px solid var(--stroke,#ccc); border-radius: 12px; background: var(--clinical-panel,#fff); box-shadow: 0 12px 30px #0003; }
   .topbar .ohcon-action-panel[hidden] { display: none; }
-  .topbar .ohcon-action-section, .topbar .ohcon-tool-section { display: grid; gap: 5px; }
-  .topbar .ohcon-tool-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--stroke,#ddd); }
+  .topbar .ohcon-action-section { display: grid; gap: 5px; }
   .topbar .ohcon-action-panel strong { font-size: 12px; padding: 3px 5px; }
   .topbar .ohcon-action-panel .ohcon-menu-item { position: static !important; display: block; width: 100% !important; height: auto !important; min-height: 36px; padding: 7px 10px !important; text-align: left; flex: none !important; transform: none !important; }
+  .topbar .ohcon-header-tools { position: absolute; top: calc(100% + 8px); right: 0; display: flex; gap: 6px; align-items: center; }
+  .topbar .ohcon-header-tool { position: static !important; width: 38px !important; min-width: 38px !important; height: 38px !important; min-height: 38px !important; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 38px !important; }
+  .topbar .ohcon-header-tool img { width: 18px; height: 18px; object-fit: contain; }
   .topbar .criteria-header-button { position: relative; white-space: nowrap; }
   .topbar.minimized .criteria-header-button { width: auto !important; min-width: 30px; padding: 0 8px !important; flex-basis: auto !important; }
   .criteria-mobile-button { display: none; }
