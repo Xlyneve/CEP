@@ -1778,6 +1778,6 @@ window.addEventListener('cep-theme-css-ready',()=>{
 (() => {
   if(document.getElementById('cep-themed-link-icons'))return;
   const script=document.createElement('script');script.id='cep-themed-link-icons';
-  script.src=new URL('theme-link-icons.js?v=2',document.currentScript?.src||location.href).href;
+  script.src=new URL('theme-link-icons.js?v=3',document.currentScript?.src||location.href).href;
   document.head.append(script);
 })();
