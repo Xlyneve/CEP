@@ -381,12 +381,6 @@
 }
 
 
-#planTreatmentList .checklist-add-btn,
-#prescribingFirstLineList .checklist-add-btn,
-#prescribingSecondLineList .checklist-add-btn {
-  border-radius: 14px;
-}
-
 @media (max-width: 900px) {
   .prescribing-layout {
     grid-template-columns: 1fr;
@@ -1601,8 +1595,7 @@ select option {
 
 .checklist-add-row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .checklist-new-input {
@@ -2102,8 +2095,6 @@ select option {
   border-radius: 0 !important;
 }
 
-/* Keep the Add and Delete buttons functional */
-.checklist-add-btn,
 .checklist-delete {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -2167,13 +2158,6 @@ select option {
   border-radius: 12px !important;
   box-shadow: none !important;
   padding: 8px 10px !important;
-}
-
-/* Keep the Add button compact */
-.card .checklist-add-btn {
-  min-height: 38px !important;
-  padding: 8px 13px !important;
-  border-radius: 12px !important;
 }
 
 /* Remove strip styling from Age, Sex and Duration groups */
@@ -4474,13 +4458,11 @@ function initEditableChecklist(id, seedItems = []) {
   container.innerHTML = `
     <div class="checklist-list"></div>
     <div class="checklist-add-row">
-      <input type="text" class="checklist-new-input" placeholder="${escapeHtml(placeholder)}">
-      <button type="button" class="glass-btn checklist-add-btn">＋ Add</button>
+      <input type="text" class="checklist-new-input" enterkeyhint="done" title="Press Enter to add" placeholder="${escapeHtml(placeholder)}">
     </div>
   `;
 
   const addInput = container.querySelector('.checklist-new-input');
-  const addBtn = container.querySelector('.checklist-add-btn');
 
   const addFromInput = () => {
     const value = addInput?.value.trim() || '';
@@ -4490,9 +4472,8 @@ function initEditableChecklist(id, seedItems = []) {
     addInput.focus();
   };
 
-  safeAddListener(addBtn, 'click', addFromInput);
   safeAddListener(addInput, 'keydown', (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       addFromInput();
     }
@@ -7098,7 +7079,7 @@ input:not([type="checkbox"]):not([type="radio"]),textarea,select,.checklist-new-
 .card .check-item textarea,.card .check-item input[type="text"] {
   background:transparent!important;
 }
-.glass-btn,.primary-btn,.secondary-btn,.checklist-add-btn,.reference-drawer-action,
+.glass-btn,.primary-btn,.secondary-btn,.reference-drawer-action,
 .template-meta-actions button,.dose-modal button,.footer-actions button {
   background:#eee8f2!important;
   border-color:#d8cedf!important;
