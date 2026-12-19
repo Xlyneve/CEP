@@ -2435,6 +2435,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
         </div>
 
   <div class="top-actions">
+    <button class="glass-btn criteria-header-button" type="button" id="openCriteriaList" aria-haspopup="dialog" aria-label="Add criteria" title="Add criteria">Add criteria<span class="criteria-header-badge" hidden aria-hidden="true"></span></button>
     <button class="glass-btn header-btn" type="button" id="editTemplateDescription" aria-label="Edit template description" title="Edit template description">📝</button>
     <button class="glass-btn header-btn" id="showConsults" type="button" aria-label="Saved consults" title="Saved consults" data-full="🗂️ Saved consults" data-mini="🗂️">🗂️</button>
     <button class="glass-btn" id="fillTemplateBtn" style="display:none;">✨ Load</button>
@@ -3009,7 +3010,6 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
     <button class="floating-healthpathways" id="healthPathwaysBtn" type="button" title="Open HealthPathways" aria-label="Open HealthPathways"><img class="floating-site-icon" src="healthpathways-favicon.png" alt="" aria-hidden="true"></button>
     <button class="floating-notes" id="summaryNotesBtn" type="button" title="Open Notes">💬</button>
     <button class="floating-generate" id="floatingGenerateBtn" title="Generate summary">📋</button>
-    <button type="button" class="floating-criteria glass-btn" id="openCriteriaList" aria-haspopup="dialog" aria-label="Open criteria lists" title="Open criteria lists"><span aria-hidden="true">☷</span></button>
     <dialog id="criteriaListDialog" class="ohcon-dialog" aria-labelledby="criteriaListTitle">
       <div class="ohcon-criteria-heading">
         <h2 id="criteriaListTitle">Criteria lists</h2>
@@ -3265,11 +3265,22 @@ function markTemplateDirty() {
 
 let criteriaDirty = false;
 const antibioticChecklist = window.CEPAntibioticChecklist.mount(document.getElementById('antibioticDecisionChecklist'), {
-  onDefinitionChange() { criteriaDirty = true; markTemplateDirty(); }
+  onDefinitionChange() { criteriaDirty = true; markTemplateDirty(); refreshCriteriaBadge(); }
 });
 const criteriaDialog = document.getElementById('criteriaListDialog');
 criteriaDialog.querySelector('.ohcon-criteria-heading form').before(criteriaDialog.querySelector('.abx-presentation-actions'));
 const criteriaButton = document.getElementById('openCriteriaList');
+function refreshCriteriaBadge() {
+  const count = antibioticChecklist.getDefinition().presentations.filter(entry => entry.checklist.criteria.length > 0).length;
+  const badge = criteriaButton.querySelector('.criteria-header-badge');
+  badge.hidden = count === 0;
+  badge.textContent = count > 0 ? String(count) : '';
+  criteriaButton.setAttribute('aria-label', count ? `Criteria lists, ${count} available` : 'Add criteria');
+  criteriaButton.title = count ? `${count} criteria list${count === 1 ? '' : 's'} available` : 'Add criteria';
+}
+const setCriteriaTemplate = antibioticChecklist.setTemplate.bind(antibioticChecklist);
+antibioticChecklist.setTemplate = (...args) => { const result = setCriteriaTemplate(...args); refreshCriteriaBadge(); return result; };
+refreshCriteriaBadge();
 criteriaButton.addEventListener('click', () => criteriaDialog.showModal());
 criteriaDialog.addEventListener('close', () => {
   const focusTarget = criteriaButton.getClientRects().length ? criteriaButton : document.getElementById('rncnp-mobile-tools-toggle');
@@ -7029,6 +7040,10 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
 <link rel="stylesheet" href="rncnp-mobile.css?v=6">
 <style>
   textarea#output.preview-box { line-height: 1.2; }
+  .topbar .criteria-header-button { position: relative; white-space: nowrap; }
+  .topbar.minimized .criteria-header-button { width: auto; min-width: 30px; padding: 0 8px; flex-basis: auto; }
+  .topbar .criteria-header-badge { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 6px; padding: 0 3px; border-radius: 999px; background: #d8893f; color: #fff; font: 700 11px/1 Arial, sans-serif; vertical-align: middle; }
+  .topbar .criteria-header-badge[hidden] { display: none; }
   html .card .checklist-row.selected textarea.checklist-note-text {
     background: #ffec54 !important;
   }
@@ -7042,6 +7057,6 @@ button:hover,button:active,.floating-notes:hover,.floating-healthpathways:hover,
   }
 </style>
 <script src="template-sidebar.js?v=20261216-audience"></script>
-<script src="rncnp-mobile-tools.js?v=2"></script>
+<script src="rncnp-mobile-tools.js?v=3"></script>
 </body>
 </html>
