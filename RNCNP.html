@@ -2655,40 +2655,40 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
   </div>
 
  <div class="section-fields">
-    <div class="exam-finding-group" role="group" aria-labelledby="examGeneralListHeading">
-      <span class="exam-finding-label" id="examGeneralListHeading">General findings</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examGeneralListHeading">General findings</summary>
       <div class="editable-checklist" id="examGeneralList" data-placeholder="Add general finding..."></div>
-    </div>
+    </details>
 
-    <div class="exam-finding-group" role="group" aria-labelledby="examHeadNeckListHeading">
-      <span class="exam-finding-label" id="examHeadNeckListHeading">HEAD &amp; NECK</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examHeadNeckListHeading">HEAD &amp; NECK</summary>
       <div class="editable-checklist" id="examHeadNeckList" data-placeholder="Add head & neck finding..."></div>
-    </div>
+    </details>
 
-    <div class="exam-finding-group" role="group" aria-labelledby="examEntListHeading">
-      <span class="exam-finding-label" id="examEntListHeading">ENT</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examEntListHeading">ENT</summary>
       <div class="editable-checklist" id="examEntList" data-placeholder="Add ENT finding..."></div>
-    </div>
+    </details>
 
-    <div class="exam-finding-group" role="group" aria-labelledby="examOropharynxListHeading">
-      <span class="exam-finding-label" id="examOropharynxListHeading">Oropharynx</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examOropharynxListHeading">Oropharynx</summary>
       <div class="editable-checklist" id="examOropharynxList" data-placeholder="Add oropharynx finding..."></div>
-    </div>
+    </details>
 
-    <div class="exam-finding-group" role="group" aria-labelledby="examChestListHeading">
-      <span class="exam-finding-label" id="examChestListHeading">CHEST</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examChestListHeading">CHEST</summary>
       <div class="editable-checklist" id="examChestList" data-placeholder="Add chest finding..."></div>
-    </div>
+    </details>
 
-    <div class="exam-finding-group" role="group" aria-labelledby="examAbdomenListHeading">
-      <span class="exam-finding-label" id="examAbdomenListHeading">Abdomen</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examAbdomenListHeading">Abdomen</summary>
       <div class="editable-checklist" id="examAbdomenList" data-placeholder="Add abdomen finding..."></div>
-    </div>
+    </details>
 
-    <div class="exam-finding-group" role="group" aria-labelledby="examOtherListHeading">
-      <span class="exam-finding-label" id="examOtherListHeading">Other findings</span>
+    <details class="exam-finding-group">
+      <summary class="exam-finding-label" id="examOtherListHeading">Other findings</summary>
       <div class="editable-checklist" id="examOtherList" data-placeholder="Add other finding..."></div>
-    </div>
+    </details>
 
     <label>
       Additional findings
@@ -4438,6 +4438,11 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     if (shouldDelete) {
       hideRationalePreview(rationaleIndicator);
       row.remove();
+      const group = container.closest('details.exam-finding-group');
+      if (group && !list.childElementCount && !container.querySelector('.checklist-new-input').value.trim()) {
+        group.open = false;
+        group.querySelector('summary').focus();
+      }
     }
   });
 
@@ -4456,6 +4461,14 @@ function initEditableChecklist(id, seedItems = []) {
   const container = getField(id);
   if (!container) return;
   if (rationalePreviewAnchor && container.contains(rationalePreviewAnchor)) hideRationalePreview();
+
+  const group = container.closest('details.exam-finding-group');
+  if (group) {
+    group.open = seedItems.length > 0;
+    group.ontoggle = () => {
+      if (group.open) container.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
+    };
+  }
 
   const placeholder = container.dataset.placeholder || 'Add item...';
 
@@ -6838,8 +6851,14 @@ if (authReturnDraft) {
   background: var(--clinical-panel, white);
 }
 
+.exam-finding-group:not([open]) > .exam-finding-label {
+  border-radius: 9px;
+  border-bottom: 0;
+}
+
 .exam-finding-label {
-  display: block;
+  display: list-item;
+  cursor: pointer;
   padding: 8px 10px;
   border-radius: 9px 9px 0 0;
   border-bottom: 1px solid #dedbd4;
