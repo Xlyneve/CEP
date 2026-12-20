@@ -3092,7 +3092,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
 <script type="module">
 import { initializeApp, getApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, signInWithCredential, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, onSnapshot, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, onSnapshot, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { saveAuthReturnDraft, takeAuthReturnDraft, restoreAuthReturnDraft } from './rncnp-auth-return.js?v=1';
 import { setupOhcon, audienceOf, templateMessage } from './ohcon-workflow.js?v=4';
 const authReturnDraft = takeAuthReturnDraft();
@@ -5262,11 +5262,33 @@ function fillTemplatePrompts({keepCriteria = false} = {}) {
   ].forEach(id => autoGrowTextarea(getField(id)));
 }
 
+function readSavedTemplate(snapshot) {
+  const data = snapshot.data();
+  const tags = typeof data.tags === 'string' ? data.tags.split(',') : data.tags;
+  return {
+    ...data,
+    id: snapshot.id,
+    firebaseId: snapshot.id,
+    isBuiltIn: false,
+    title: typeof data.title === 'string' && data.title.trim() ? data.title : 'Untitled template',
+    tags: Array.isArray(tags) ? tags.filter(tag => typeof tag === 'string').map(tag => tag.trim()).filter(Boolean) : []
+  };
+}
+
+let templateLoadVersion = 0;
 async function loadUserTemplates() {
+  const version = ++templateLoadVersion;
   const status = getField('templateLoadStatus');
   if (!firebaseReady || !currentUser) {
     status.hidden = false;
     status.textContent = firebaseReady ? 'Sign in to OHCON to load your saved templates.' : 'Saved templates are unavailable. Built-in templates are still available.';
+    if (firebaseReady) {
+      const signIn = document.createElement('button');
+      signIn.type = 'button';
+      signIn.textContent = 'Sign in to OHCON';
+      signIn.onclick = signInUser;
+      status.append(' ',signIn);
+    }
     userTemplates = [];
     builtInOptions.clear();
     if (!allTemplates().some(t => t.id === activeTemplateId)) {
@@ -5278,60 +5300,46 @@ async function loadUserTemplates() {
   }
 
   const account = currentUser.uid;
+  const isCurrent = () => version === templateLoadVersion && currentUser?.uid === account;
   status.hidden = false;
   status.textContent = 'Loading saved templates…';
   // Optional built-in settings should never hold up the saved template list.
   void getDocs(collection(db,'ohconTemplateOptions')).then(snapshot => {
-    if (currentUser?.uid !== account) return;
+    if (!isCurrent()) return;
     builtInOptions = new Map(snapshot.docs.map(entry => [entry.id,entry.data()]));
     renderTemplates();
     syncHero();
   }).catch(error => console.warn('Template options unavailable', error));
-  let loaded = true;
-  try {
-    const q = query(templatesRef, orderBy('updatedAt', 'desc'));
-    const snap = await getDocs(q);
-
-    userTemplates = snap.docs
-      .map(docSnap => ({
-        id: docSnap.id,
-        firebaseId: docSnap.id,
-        isBuiltIn: false,
-        ...docSnap.data()
-      }))
-      .filter(template => !template.archived);
-
-  } catch (err) {
-    console.warn('Firestore load failed, retrying without orderBy:', err);
-
-    try {
-      const snap = await getDocs(templatesRef);
-
-      userTemplates = snap.docs
-        .map(docSnap => ({
-          id: docSnap.id,
-          firebaseId: docSnap.id,
-          isBuiltIn: false,
-          ...docSnap.data()
-        }))
-        .filter(template => !template.archived);
-
-    } catch (innerErr) {
-      console.warn('Firestore fallback load also failed. Showing built-in templates only.', innerErr);
-      loaded = false;
-    }
-  }
-
-  if (currentUser?.uid !== account) return;
-  status.hidden = loaded;
-  status.replaceChildren();
-  if (!loaded) {
-    status.append('Could not load saved templates. ');
+  function showRetry(message) {
+    status.hidden = false;
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = 'Retry';
     retry.onclick = () => void loadUserTemplates();
-    status.append(retry);
+    status.replaceChildren(message + ' ', retry);
+  }
+  const slow = setTimeout(() => {
+    if (isCurrent()) showRetry('Saved templates are taking longer than usual.');
+  }, 12000);
+  try {
+    // Sorting in renderTemplates also includes older records without updatedAt.
+    const snapshot = await getDocs(templatesRef);
+    if (!isCurrent()) return;
+    if (snapshot.metadata?.fromCache && snapshot.empty) {
+      showRetry('No saved templates available offline. Check your connection.');
+      return;
+    }
+    userTemplates = snapshot.docs.map(readSavedTemplate).filter(template => !template.archived);
+    status.hidden = userTemplates.length > 0;
+    status.textContent = userTemplates.length ? '' : 'No saved templates found for this OHCON account.';
+  } catch (error) {
+    if (!isCurrent()) return;
+    console.warn('Saved templates unavailable', error.code);
+    showRetry(error.code === 'permission-denied'
+      ? 'Access denied. Check the account signed in to OHCON.'
+      : 'Could not load saved templates. Check your connection.');
+  } finally {
+    clearTimeout(slow);
   }
   if (!allTemplates().some(t => t.id === activeTemplateId)) {
     activeTemplateId = defaultTemplates[0].id;
@@ -5360,7 +5368,7 @@ function renderTemplates() {
     return titleA.localeCompare(titleB);
   });
 
-  templateList.innerHTML = '';
+  const cards = document.createDocumentFragment();
 
   filtered.forEach(template => {
     const card = document.createElement('div');
@@ -5377,8 +5385,9 @@ function renderTemplates() {
   </div>
 `;
     card.addEventListener('click', () => setActiveTemplate(template.id));
-    templateList.appendChild(card);
+    cards.appendChild(card);
   });
+  templateList.replaceChildren(cards);
 }
 
 function setActiveTemplate(id) {
