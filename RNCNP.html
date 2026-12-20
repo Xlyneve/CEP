@@ -4060,13 +4060,23 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
     </form>`;
   dialog.querySelector('.rationale-note-preview').textContent = noteText;
   const editor = dialog.querySelector('#rationaleEditorText');
+  let nameField;
   if (reminder) {
     dialog.classList.add('heading-editor');
-    dialog.querySelector('h2').textContent = 'Heading reminder';
-    dialog.querySelector('#rationaleEditorLabel').textContent = 'What would you like to remember here?';
+    dialog.querySelector('h2').textContent = 'Edit heading';
+    const nameLabel = document.createElement('label');
+    nameLabel.textContent = 'Heading name';
+    nameField = document.createElement('input');
+    nameField.type = 'text';
+    nameField.required = true;
+    nameField.value = noteText;
+    nameField.oninput = () => nameField.setCustomValidity('');
+    nameLabel.append(nameField);
+    dialog.querySelector('.rationale-note-preview').replaceWith(nameLabel);
+    dialog.querySelector('#rationaleEditorLabel').textContent = 'Reminder (optional)';
     editor.dataset.placeholder = 'Write a reminder…';
-    dialog.querySelector('#rationaleEditorHint').textContent = 'Clear the text and save to remove. Save or update your template to reuse this reminder.';
-    dialog.querySelector('[type="submit"]').textContent = 'Save reminder';
+    dialog.querySelector('#rationaleEditorHint').textContent = 'Clear the reminder to remove it. Update your template to keep these changes.';
+    dialog.querySelector('[type="submit"]').textContent = 'Save changes';
   }
   editor.innerHTML = formatRationaleHtml(value, formatted);
   editor.addEventListener('keydown', event => {
@@ -4093,7 +4103,13 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
     const text = editor.innerText.trim();
     const html = text ? sanitizeRationaleHtml(editor.innerHTML) : '';
     const hasFormatting = /<(?:b|strong|i|em|u|mark)\b|<[^>]+ style=/i.test(html);
-    onSave(text, hasFormatting ? html : '');
+    const name = nameField?.value.trim().replace(/\s+/g,' ');
+    const error = nameField && !name ? 'Enter a heading name.' : onSave(text, hasFormatting ? html : '',name);
+    if (nameField && error) {
+      nameField.setCustomValidity(error);
+      nameField.reportValidity();
+      return;
+    }
     dialog.close();
   });
   dialog.querySelector('.rationale-cancel').addEventListener('click', () => dialog.close());
@@ -4166,7 +4182,28 @@ function refreshFindingCounts(container) {
 const headingReminders = new Map();
 const reminderKey = (id, category = '') => JSON.stringify([id, category.toLowerCase()]);
 
-function restoreHeadingReminders(entries) {
+const examTitles = new Map();
+let recentHeadings = [];
+function rememberHeading(name, previous = '') {
+  recentHeadings = recentHeadings.filter(value => ![name.toLowerCase(),previous.toLowerCase()].includes(value.toLowerCase()));
+  if (!['General',...noteCategories,'Other…'].includes(name)) recentHeadings.unshift(name);
+  recentHeadings.length = Math.min(5,recentHeadings.length);
+}
+function availableHeadings(current) {
+  const labels = new Map();
+  for (const name of [current,...recentHeadings,...Array.from(document.querySelectorAll('.note-category'),g=>g.dataset.category)]) {
+    if (!name || ['General',...noteCategories,'Other…'].includes(name)) continue;
+    if (!labels.has(name.toLowerCase())) labels.set(name.toLowerCase(),name);
+    if (labels.size === 5) break;
+  }
+  return [...labels.values()];
+}
+
+function restoreHeadingReminders(entries, titles = {}) {
+  examTitles.clear();
+  for (const [id,title] of Object.entries(titles || {})) {
+    if (id.startsWith('exam') && checklistIds.includes(id) && typeof title === 'string' && title.trim()) examTitles.set(id,title.trim());
+  }
   hideRationalePreview();
   headingReminders.clear();
   for (const entry of Array.isArray(entries) ? entries : []) {
@@ -4180,12 +4217,16 @@ function restoreHeadingReminders(entries) {
 }
 
 function attachHeadingReminder(heading, id, category = '') {
-  const label = category || heading.textContent.trim();
-  const key = reminderKey(id, category);
+  const original = heading.textContent.trim();
+  const titleNode = heading.firstChild;
+  let label = original;
+  let key = reminderKey(id, category);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'heading-reminder';
   button.refreshReminder = () => {
+    label = category || examTitles.get(id) || original;
+    titleNode.textContent = label;
     const saved = headingReminders.has(key);
     button.hidden = !saved;
     button.setAttribute('aria-label',(saved ? 'View or edit reminder for ' : 'Add reminder for ') + label);
@@ -4193,7 +4234,29 @@ function attachHeadingReminder(heading, id, category = '') {
   function edit() {
     hideRationalePreview();
     const old = headingReminders.get(key);
-    openRationaleEditor(label,old?.text || '',old?.html || '',(text,html)=>{
+    openRationaleEditor(label,old?.text || '',old?.html || '',(text,html,name)=>{
+      if (category && name !== category) {
+        const container = getField(id);
+        const next = noteCategories.find(item=>item.toLowerCase() === name.toLowerCase()) || name;
+        if (/^(general|other…)$/i.test(next)) return 'Choose a different name. This menu option is reserved.';
+        const group = heading.parentElement;
+        const nextKey = reminderKey(id,next);
+        if ([...container.querySelectorAll('.note-category')].some(other =>
+            other !== group && other.dataset.category.toLowerCase() === next.toLowerCase()) ||
+            (key !== nextKey && headingReminders.has(nextKey))) {
+          return 'This heading already exists in this checklist. Choose another name.';
+        }
+        rememberHeading(next,category);
+        headingReminders.delete(key);
+        key = nextKey;
+        category = next;
+        group.dataset.category = next;
+        heading.style.setProperty('--category-ink',categoryTextColor(next));
+        group.querySelectorAll('.checklist-row').forEach(row=>row.dataset.category = next);
+      } else if (!category) {
+        if (name === original) examTitles.delete(id);
+        else examTitles.set(id,name);
+      }
       if (text) headingReminders.set(key,{id,category,text,html});
       else headingReminders.delete(key);
       button.refreshReminder();
@@ -4217,7 +4280,7 @@ function attachHeadingReminder(heading, id, category = '') {
     edit();
   });
   heading.setAttribute('aria-keyshortcuts','Shift+Enter');
-  heading.setAttribute('aria-description','Shift-click, press Shift+Enter or touch and hold to edit a reminder.');
+  heading.setAttribute('aria-description','Shift-click, press Shift+Enter or touch and hold to edit this heading and reminder.');
   heading.addEventListener('keydown', event => {
     if (event.target === heading && event.shiftKey && event.key === 'Enter') {
       event.preventDefault();
@@ -4440,37 +4503,33 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   categories.setAttribute('role','group');
   categories.setAttribute('aria-label','Note category');
   function updateCategoryButtons() {
-    const current = row.dataset.category || 'General';
-    for (const option of categories.children) {
-      const active = option.dataset.choice === 'Other…'
-        ? current !== 'General' && !noteCategories.includes(current)
-        : option.dataset.choice === current;
-      option.setAttribute('aria-pressed',String(active));
+    categories.replaceChildren();
+    for (const choice of ['General', ...noteCategories, ...availableHeadings(row.dataset.category), 'Other…']) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'checklist-menu-action';
+      button.textContent = choice;
+      button.dataset.choice = choice;
+      button.setAttribute('aria-pressed',String(choice === (row.dataset.category || 'General')));
+      if (choice !== 'General') button.style.setProperty('--category-ink', categoryTextColor(choice === 'Other…' ? 'Other' : choice));
+      button.onclick = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        optionsMenu.hidden = true;
+        const current = row.dataset.category || 'General';
+        const custom = current !== 'General' && !noteCategories.includes(current);
+        const name = choice === 'Other…' ? window.prompt('Category name', custom ? current : '') : choice;
+        if (name?.trim() && resolveNoteCategory(container,name) !== current) {
+          moveChecklistNote(container,row,name);
+          rememberHeading(row.dataset.category || 'General');
+          refreshFindingCounts(container);
+          markTemplateDirty();
+        }
+        mobileOptionsBtn.focus();
+      };
+      categories.append(button);
+  
     }
-  }
-  for (const choice of ['General', ...noteCategories, 'Other…']) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'checklist-menu-action';
-    button.textContent = choice;
-    button.dataset.choice = choice;
-    if (choice !== 'General') button.style.setProperty('--category-ink', categoryTextColor(choice === 'Other…' ? 'Other' : choice));
-    button.onclick = event => {
-      event.preventDefault();
-      event.stopPropagation();
-      optionsMenu.hidden = true;
-      const current = row.dataset.category || 'General';
-      const custom = current !== 'General' && !noteCategories.includes(current);
-      const name = choice === 'Other…' ? window.prompt('Category name', custom ? current : '') : choice;
-      if (name?.trim() && resolveNoteCategory(container,name) !== current) {
-        moveChecklistNote(container,row,name);
-        updateCategoryButtons();
-        refreshFindingCounts(container);
-        markTemplateDirty();
-      }
-      mobileOptionsBtn.focus();
-    };
-    categories.append(button);
   }
   optionsMenu.append(categories);
   const saveNote = document.createElement('button');
@@ -4621,6 +4680,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   });
 
   function openOptionsMenu() {
+    updateCategoryButtons();
     document
       .querySelectorAll('.checklist-options-menu')
       .forEach(menu => {
@@ -4711,7 +4771,6 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   row.appendChild(note);
   row.appendChild(optionsWrap);
   moveChecklistNote(container,row,category);
-  updateCategoryButtons();
 
 
 }
@@ -5042,6 +5101,7 @@ function renderPatientLinks(links = []) {
 
 function collectPromptFields() {
   return {
+    examTitles: Object.fromEntries(examTitles),
     headingReminders: [...headingReminders.values()],
     antibioticChecklist: antibioticChecklist.getDefinition(),
     startTime: getField('startTime')?.value.trim() || '',
@@ -5250,7 +5310,7 @@ function fillTemplatePrompts({keepCriteria = false} = {}) {
   setChecklistItems('safetyNetPrimaryList', template.prompts?.safetyNetPrimary || template.prompts?.safetyNet);
   setChecklistItems('safetyNetSecondaryList', template.prompts?.safetyNetSecondary);
   importPathwayNotes(template.prompts?.clinicalPathways);
-  restoreHeadingReminders(template.prompts?.headingReminders);
+  restoreHeadingReminders(template.prompts?.headingReminders, template.prompts?.examTitles);
   renderPatientLinks(template.prompts?.patientLinks || []);
 
   [
@@ -5627,6 +5687,7 @@ async function signInUser() {
         try {
           saveAuthReturnDraft({
             templateId:activeTemplateId, audience:templateAudience, dirty:hasUnsavedTemplateEdits,
+            examTitles: Object.fromEntries(examTitles),
             headingReminders: [...headingReminders.values()],
             checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
             patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
@@ -5947,11 +6008,11 @@ function examLine(label, items) {
   return lines.join('\n');
 }
 
-const headNeckLine = examLine('HEAD & NECK', examHeadNeck);
-const entLine = examLine('ENT', examEnt);
-const oropharynxLine = examLine('Oropharynx', examOropharynx);
-const chestLine = examLine('CHEST', examChest);
-const abdomenLine = examLine('Abdomen', examAbdomen);
+const headNeckLine = examLine(examTitles.get('examHeadNeckList') || 'HEAD & NECK', examHeadNeck);
+const entLine = examLine(examTitles.get('examEntList') || 'ENT', examEnt);
+const oropharynxLine = examLine(examTitles.get('examOropharynxList') || 'Oropharynx', examOropharynx);
+const chestLine = examLine(examTitles.get('examChestList') || 'CHEST', examChest);
+const abdomenLine = examLine(examTitles.get('examAbdomenList') || 'Abdomen', examAbdomen);
 
 // General findings: no heading.
 // Appears first under "On examination:"
@@ -6159,13 +6220,13 @@ function printFilledTemplate() {
     {
       title: 'On Examination',
       rows: [
-    { label: 'General findings', checklist: getChecklistItems('examGeneralList') },
-    { label: 'HEAD & NECK', checklist: getChecklistItems('examHeadNeckList') },
-    { label: 'ENT', checklist: getChecklistItems('examEntList') },
-    { label: 'Oropharynx', checklist: getChecklistItems('examOropharynxList') },
-    { label: 'CHEST', checklist: getChecklistItems('examChestList') },
-    { label: 'Abdomen', checklist: getChecklistItems('examAbdomenList') },
-    { label: 'Other findings', checklist: getChecklistItems('examOtherList') },
+    { label: examTitles.get('examGeneralList') || 'General findings', checklist: getChecklistItems('examGeneralList') },
+    { label: examTitles.get('examHeadNeckList') || 'HEAD & NECK', checklist: getChecklistItems('examHeadNeckList') },
+    { label: examTitles.get('examEntList') || 'ENT', checklist: getChecklistItems('examEntList') },
+    { label: examTitles.get('examOropharynxList') || 'Oropharynx', checklist: getChecklistItems('examOropharynxList') },
+    { label: examTitles.get('examChestList') || 'CHEST', checklist: getChecklistItems('examChestList') },
+    { label: examTitles.get('examAbdomenList') || 'Abdomen', checklist: getChecklistItems('examAbdomenList') },
+    { label: examTitles.get('examOtherList') || 'Other findings', checklist: getChecklistItems('examOtherList') },
     { label: 'Additional findings', value: getField('examFreeText')?.value || '' },
     { label: 'Private notes', value: getPrivateNoteHtml('examPrivateNote'), private: true }
   ]
@@ -6860,6 +6921,7 @@ const ohcon = setupOhcon({
       const value=el.type==='checkbox'||el.type==='radio' ? el.checked : el.isContentEditable ? el.innerHTML : el.value ?? '';
       return [[id,value]];
     })),
+    examTitles: Object.fromEntries(examTitles),
     headingReminders: [...headingReminders.values()],
     checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
     patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition() || null,
@@ -6883,7 +6945,7 @@ const ohcon = setupOhcon({
       }
       for (const id of checklistIds) setChecklistItems(id,draft.form.checklists[id] || []);
       importPathwayNotes(draft.form.clinicalPathways);
-      restoreHeadingReminders(draft.form.headingReminders);
+      restoreHeadingReminders(draft.form.headingReminders, draft.form.examTitles);
       renderPatientLinks(draft.form.patientLinks || []);
       if(draft.form.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,draft.form.antibiotic,true);
       for (const [id,active] of [['prRegular',draft.form.regular],['prIrregular',draft.form.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -7369,6 +7431,7 @@ setupPrivateNoteFormattingShortcuts();
 
 if (firebaseReady) {
   onAuthStateChanged(auth, async (user) => {
+    if (currentUser?.uid !== user?.uid) recentHeadings = [];
     currentUser = user || null;
     updateAuthUI();
     await loadUserTemplates();
@@ -7382,7 +7445,7 @@ if (authReturnDraft) {
   if (allTemplates().some(template=>template.id===saved.templateId)) activeTemplateId=saved.templateId;
   for (const id of checklistIds) if (Array.isArray(saved.checklists?.[id])) setChecklistItems(id,saved.checklists[id]);
   importPathwayNotes(saved.clinicalPathways);
-  restoreHeadingReminders(saved.headingReminders);
+  restoreHeadingReminders(saved.headingReminders, saved.examTitles);
   if (Array.isArray(saved.patientLinks)) renderPatientLinks(saved.patientLinks);
   if (saved.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,saved.antibiotic,true);
   for (const [id,active] of [['prRegular',saved.regular],['prIrregular',saved.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -7655,6 +7718,8 @@ html.theme-rncnp .card summary > button.heading-reminder:not([hidden]) {
   }
   .checklist-rationale-tooltip.heading-preview::before {content:"Reminder"}
 }
+.heading-editor input[type="text"] {display:block;width:100%;box-sizing:border-box;padding:9px;font:inherit;margin:4px 0 12px}
+.note-category-actions button {white-space:normal!important;overflow-wrap:anywhere}
 .rationale-dialog.heading-editor .rationale-editor-text:focus {outline-color:#a52d59}
 @media print { .heading-reminder {display:none!important} }
 summary > .finding-count {
