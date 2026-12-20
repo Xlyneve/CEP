@@ -4018,6 +4018,7 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   rationalePreviewAnchor?.closest('.checklist-row')?.classList.remove('rationale-preview-open');
   rationalePreviewAnchor?.closest('.checklist-row')?.classList.remove('rationale-hover');
   rationalePreviewAnchor = anchor;
+  rationalePreview.classList.toggle('heading-preview',anchor.matches('summary'));
   rationalePreview.setAttribute('aria-label', anchor.matches('summary') ? 'Heading reminder' : 'Note rationale');
   rationalePreview.innerHTML = formatRationaleHtml(text, formatted);
   rationalePreview.onclick = onEdit;
@@ -4060,6 +4061,7 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
   dialog.querySelector('.rationale-note-preview').textContent = noteText;
   const editor = dialog.querySelector('#rationaleEditorText');
   if (reminder) {
+    dialog.classList.add('heading-editor');
     dialog.querySelector('h2').textContent = 'Heading reminder';
     dialog.querySelector('#rationaleEditorLabel').textContent = 'What would you like to remember here?';
     editor.dataset.placeholder = 'Write a reminder…';
@@ -4185,8 +4187,7 @@ function attachHeadingReminder(heading, id, category = '') {
   button.className = 'heading-reminder';
   button.refreshReminder = () => {
     const saved = headingReminders.has(key);
-    button.textContent = saved ? 'Reminder' : '+ Note';
-    button.classList.toggle('has-reminder',saved);
+    button.hidden = !saved;
     button.setAttribute('aria-label',(saved ? 'View or edit reminder for ' : 'Add reminder for ') + label);
   };
   function edit() {
@@ -4197,7 +4198,7 @@ function attachHeadingReminder(heading, id, category = '') {
       else headingReminders.delete(key);
       button.refreshReminder();
       markTemplateDirty();
-    },button,true);
+    },heading,true);
   }
   function preview() {
     const saved = headingReminders.get(key);
@@ -4215,8 +4216,37 @@ function attachHeadingReminder(heading, id, category = '') {
     event.stopPropagation();
     edit();
   });
+  heading.setAttribute('aria-keyshortcuts','Shift+Enter');
+  heading.setAttribute('aria-description','Shift-click, press Shift+Enter or touch and hold to edit a reminder.');
+  heading.addEventListener('keydown', event => {
+    if (event.target === heading && event.shiftKey && event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) edit();
+    }
+  });
+  let holdTimer, held = false;
+  heading.addEventListener('pointerdown', event => {
+    held = false;
+    if (event.pointerType !== 'touch' || event.target.closest('button')) return;
+    holdTimer = setTimeout(() => {
+      held = true;
+      edit();
+    }, 550);
+  });
+  for (const type of ['pointerup','pointercancel','pointerleave']) {
+    heading.addEventListener(type, () => clearTimeout(holdTimer));
+  }
+  heading.addEventListener('contextmenu', event => {
+    if (event.pointerType === 'touch' || held) event.preventDefault();
+  });
+  heading.addEventListener('click', event => {
+    if (event.target.closest('button') || (!held && !event.shiftKey)) return;
+    event.preventDefault();
+    if (!held) edit();
+    held = false;
+  });
   button.refreshReminder();
-  heading.prepend(button);
+  heading.append(button);
 }
 
 function moveChecklistNote(container, row, category) {
@@ -7593,17 +7623,30 @@ min-height: 14px !important;
 }
 
 /* Edit/delete popup */
-html.theme-rncnp .card summary > button.heading-reminder {
-  float:right; margin:0 0 2px 6px; padding:3px 7px!important;
-  width:auto!important; min-height:28px!important; border-radius:8px!important;
-  font:600 12px/1.2 Tahoma,sans-serif!important; cursor:pointer;
-  color:#47515b!important; -webkit-text-fill-color:currentColor!important;
-  background:#fff!important; border:1px solid #cccac4!important; box-shadow:none!important;
+summary:has(> .heading-reminder) { user-select:none; -webkit-touch-callout:none; }
+html.theme-rncnp .card summary > button.heading-reminder[hidden] { display:none!important; }
+html.theme-rncnp .card summary > button.heading-reminder:not([hidden]) {
+  display:inline-grid!important; place-items:center; vertical-align:middle;
+  width:28px!important; min-width:28px!important; height:28px!important; min-height:28px!important;
+  padding:0!important; margin:0 0 0 3px!important; cursor:pointer;
+  background:transparent!important; border:0!important; box-shadow:none!important;
 }
-html.theme-rncnp .card summary > button.heading-reminder.has-reminder {
-  color:#704007!important; background:#fff1c7!important; border-color:#c58d42!important;
+.heading-reminder::before {
+  content:''; width:11px; height:11px; border-radius:50%; background:#00766e;
+  box-shadow:0 0 0 3px #c3e9e4;
 }
-.note-category > summary:has(.heading-reminder) {min-height:48px}
+@layer ohcon-rationale {
+  .checklist-rationale-tooltip.heading-preview,
+  .rationale-dialog.dose-modal-card.heading-editor {
+    background:#e5f8f5!important; color:#104943!important; border-color:#00766e!important;
+  }
+  .checklist-rationale-tooltip.heading-preview::before,
+  .rationale-dialog.heading-editor h2 {
+    background:#00766e!important; color:white!important;
+  }
+  .checklist-rationale-tooltip.heading-preview::before {content:"Reminder"}
+}
+.rationale-dialog.heading-editor .rationale-editor-text:focus {outline-color:#00766e}
 @media print { .heading-reminder {display:none!important} }
 summary > .finding-count {
   display: inline-block;
