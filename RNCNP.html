@@ -4183,15 +4183,22 @@ const headingReminders = new Map();
 const reminderKey = (id, category = '') => JSON.stringify([id, category.toLowerCase()]);
 
 const examTitles = new Map();
+const headingLifetimeMs = 24 * 60 * 60 * 1000;
 let recentHeadings = [];
 function rememberHeading(name, previous = '') {
-  recentHeadings = recentHeadings.filter(value => ![name.toLowerCase(),previous.toLowerCase()].includes(value.toLowerCase()));
-  if (!['General',...noteCategories,'Other…'].includes(name)) recentHeadings.unshift(name);
+  const replaced = [name.toLowerCase(), previous.toLowerCase()];
+  recentHeadings = recentHeadings.filter(entry => !replaced.includes(entry.name.toLowerCase()));
+  if (!['General',...noteCategories,'Other…'].includes(name)) {
+    recentHeadings.unshift({name, expiresAt: Date.now() + headingLifetimeMs});
+  }
   recentHeadings.length = Math.min(5,recentHeadings.length);
 }
 function availableHeadings(current) {
+  const now = Date.now();
+  recentHeadings = recentHeadings.filter(entry => entry.expiresAt > now);
+  // Keep the row's assigned heading visible without reviving expired suggestions.
   const labels = new Map();
-  for (const name of [current,...recentHeadings,...Array.from(document.querySelectorAll('.note-category'),g=>g.dataset.category)]) {
+  for (const name of [current,...recentHeadings.map(entry => entry.name)]) {
     if (!name || ['General',...noteCategories,'Other…'].includes(name)) continue;
     if (!labels.has(name.toLowerCase())) labels.set(name.toLowerCase(),name);
     if (labels.size === 5) break;
