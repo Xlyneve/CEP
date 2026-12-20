@@ -4312,10 +4312,93 @@ function attachHeadingReminder(heading, id, category = '') {
   heading.append(button);
 }
 
+function attachCategoryDrag(group, title, container) {
+  const grip = document.createElement('button');
+  grip.type = 'button';
+  grip.className = 'category-grip';
+  grip.textContent = '⠿';
+  grip.title = 'Drag to reorder or use the up and down arrow keys';
+  grip.setAttribute('aria-label','Move category');
+  grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+  title.append(grip);
+  const blocks = () => [...container.children].filter(el =>
+    el.matches('.note-category') || (el.matches('.checklist-list') && el.childElementCount));
+  function place(before) {
+    if (before === group || before === group.nextElementSibling) return;
+    container.insertBefore(group,before);
+    markTemplateDirty();
+    grip.focus({preventScroll:true});
+  }
+  grip.onclick = event => { event.preventDefault(); event.stopPropagation(); };
+  grip.onkeydown = event => {
+    if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const items = blocks();
+    const down = event.key === 'ArrowDown';
+    const adjacent = items[items.indexOf(group) + (down ? 1 : -1)];
+    if (adjacent) {
+      place(down ? adjacent.nextElementSibling : adjacent);
+      title.scrollIntoView({block:'nearest'});
+    }
+  };
+  let drag;
+  function clearMarker() {
+    drag.marker?.classList.remove('category-drop-top','category-drop-bottom');
+  }
+  function track() {
+    if (!drag || !drag.moved) return;
+    if (!group.isConnected) return finish(false);
+    const y = drag.y;
+    const speed = y < 55 ? -10 : y > innerHeight - 55 ? 10 : 0;
+    if (speed) window.scrollBy(0,speed);
+    const items = blocks();
+    const start = items.indexOf(group);
+    let index = start;
+    items.forEach((item,i)=>{
+      const rect = item.getBoundingClientRect();
+      if (i < start && y < rect.bottom) index = Math.min(index,i);
+      if (i > start && y > rect.top) index = i;
+    });
+    clearMarker();
+    drag.marker = items[index];
+    drag.before = index > start ? drag.marker.nextElementSibling : drag.marker;
+    if (index !== start) drag.marker.classList.add(index < start ? 'category-drop-top' : 'category-drop-bottom');
+    if (speed) drag.frame = requestAnimationFrame(track);
+  }
+  function finish(commit) {
+    if (!drag) return;
+    cancelAnimationFrame(drag.frame);
+    clearMarker();
+    group.classList.remove('category-moving');
+    const {before,moved} = drag;
+    drag = null;
+    if (commit && moved && before?.parentElement === container) place(before);
+  }
+  grip.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.stopPropagation();
+    hideRationalePreview();
+    grip.setPointerCapture(event.pointerId);
+    drag = {id:event.pointerId,start:event.clientY};
+  };
+  grip.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag.y = event.clientY;
+    if (!drag.moved && Math.abs(drag.y - drag.start) < 5) return;
+    drag.moved = true;
+    group.classList.add('category-moving');
+    cancelAnimationFrame(drag.frame);
+    track();
+  };
+  grip.onpointerup = event => { if (drag?.id === event.pointerId) finish(true); };
+  grip.onlostpointercapture = grip.onpointercancel = () => finish(false);
+}
+
 function moveChecklistNote(container, row, category) {
   category = resolveNoteCategory(container, category);
   const oldGroup = row.closest('.note-category');
-  const general = container.querySelector('.checklist-list');
+  const general = container.querySelector(':scope > .checklist-list');
   if (!category || category === 'General') {
     delete row.dataset.category;
     general.append(row);
@@ -4333,9 +4416,8 @@ function moveChecklistNote(container, row, category) {
       const rows = document.createElement('div');
       rows.className = 'checklist-list';
       group.append(title, rows);
-      const next = category === 'Viral' ? container.querySelector('.note-category')
-        : category === 'Bacterial' && [...container.querySelectorAll('.note-category')].find(el => el.dataset.category !== 'Viral');
-      container.insertBefore(group, next || container.querySelector('.checklist-add-row'));
+      attachCategoryDrag(group,title,container);
+      container.insertBefore(group, container.querySelector('.checklist-add-row'));
       group.ontoggle = () => {
         if (group.open) rows.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
       };
@@ -4373,7 +4455,7 @@ function importPathwayNotes(config) {
 }
 
 function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false, rationaleHtml = '', category = '') {
-  const list = container.querySelector('.checklist-list');
+  const list = container.querySelector(':scope > .checklist-list');
   if (!list) return;
 
   const row = document.createElement('div');
@@ -4816,7 +4898,12 @@ function initEditableChecklist(id, seedItems = []) {
     }
   });
 
+  // Saved rows follow visual order, including the ungrouped block.
+  const general = container.querySelector(':scope > .checklist-list');
   seedItems.forEach(item => {
+    if (!item.category && !general.childElementCount) {
+      container.insertBefore(general,container.querySelector('.checklist-add-row'));
+    }
   createChecklistRow(
     container,
     item.text || '',
@@ -7758,6 +7845,18 @@ html.theme-rncnp .card .note-category-actions button[data-choice]:not([data-choi
   color: #303030;
   cursor: pointer;
 }
+html.theme-rncnp .card button.category-grip {
+  float:right; display:inline-flex!important; align-items:center; justify-content:center;
+  width:32px!important; min-width:32px!important; height:30px!important; min-height:30px!important;
+  margin:-4px 0 0 6px!important; padding:0!important; border:0!important;
+  background:transparent!important; box-shadow:none!important; color:#555!important;
+  font:20px/1 sans-serif!important; cursor:grab; touch-action:none; user-select:none;
+}
+.note-category.category-moving {opacity:.55}
+.category-moving .category-grip {cursor:grabbing!important}
+.editable-checklist > .category-drop-top {outline:0; border-top:3px solid #39758c!important}
+.editable-checklist > .category-drop-bottom {outline:0; border-bottom:3px solid #39758c!important}
+@media print { .category-grip {display:none!important} }
 .note-category > .checklist-list { margin: 6px; }
 .note-category-actions { border-block: 1px solid #dedbd4; padding-block: 4px; }
 .note-category-actions button[aria-pressed="true"]::before { content: "✓ "; }
