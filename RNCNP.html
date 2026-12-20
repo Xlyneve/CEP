@@ -3985,7 +3985,7 @@ function scheduleRationalePreviewHide(anchor) {
 
 function hideRationalePreview(anchor = rationalePreviewAnchor) {
   clearTimeout(rationalePreviewShowTimer);
-  if (!rationalePreview || anchor !== rationalePreviewAnchor) return;
+  if (!anchor || !rationalePreview || anchor !== rationalePreviewAnchor) return;
   clearTimeout(rationalePreviewHideTimer);
   if (typeof rationalePreview.hidePopover === 'function' && rationalePreview.matches(':popover-open')) rationalePreview.hidePopover();
   rationalePreview.hidden = true;
@@ -4018,6 +4018,7 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   rationalePreviewAnchor?.closest('.checklist-row')?.classList.remove('rationale-preview-open');
   rationalePreviewAnchor?.closest('.checklist-row')?.classList.remove('rationale-hover');
   rationalePreviewAnchor = anchor;
+  rationalePreview.setAttribute('aria-label', anchor.matches('summary') ? 'Heading reminder' : 'Note rationale');
   rationalePreview.innerHTML = formatRationaleHtml(text, formatted);
   rationalePreview.onclick = onEdit;
   rationalePreview.hidden = false;
@@ -4040,7 +4041,7 @@ function showRationalePreview(anchor, text, formatted, onEdit) {
   rationalePreview.style.top = top + 'px';
 }
 
-function openRationaleEditor(noteText, value, formatted, onSave, returnFocus) {
+function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, reminder = false) {
   const dialog = document.createElement('dialog');
   dialog.className = 'rationale-dialog dose-modal-card';
   dialog.setAttribute('aria-labelledby', 'rationaleEditorTitle');
@@ -4058,6 +4059,13 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus) {
     </form>`;
   dialog.querySelector('.rationale-note-preview').textContent = noteText;
   const editor = dialog.querySelector('#rationaleEditorText');
+  if (reminder) {
+    dialog.querySelector('h2').textContent = 'Heading reminder';
+    dialog.querySelector('#rationaleEditorLabel').textContent = 'What would you like to remember here?';
+    editor.dataset.placeholder = 'Write a reminder…';
+    dialog.querySelector('#rationaleEditorHint').textContent = 'Clear the text and save to remove. Save or update your template to reuse this reminder.';
+    dialog.querySelector('[type="submit"]').textContent = 'Save reminder';
+  }
   editor.innerHTML = formatRationaleHtml(value, formatted);
   editor.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
@@ -4152,6 +4160,65 @@ function refreshFindingCounts(container) {
   }
 }
 
+// A category name can recur in several checklists with different reminders.
+const headingReminders = new Map();
+const reminderKey = (id, category = '') => JSON.stringify([id, category.toLowerCase()]);
+
+function restoreHeadingReminders(entries) {
+  hideRationalePreview();
+  headingReminders.clear();
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!checklistIds.includes(entry?.id) || typeof entry.category !== 'string' ||
+        typeof entry.text !== 'string' || !entry.text.trim()) continue;
+    headingReminders.set(reminderKey(entry.id,entry.category), {
+      id:entry.id, category:entry.category, text:entry.text, html:sanitizeRationaleHtml(entry.html)
+    });
+  }
+  document.querySelectorAll('.heading-reminder').forEach(button => button.refreshReminder());
+}
+
+function attachHeadingReminder(heading, id, category = '') {
+  const label = category || heading.textContent.trim();
+  const key = reminderKey(id, category);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'heading-reminder';
+  button.refreshReminder = () => {
+    const saved = headingReminders.has(key);
+    button.textContent = saved ? 'Reminder' : '+ Note';
+    button.classList.toggle('has-reminder',saved);
+    button.setAttribute('aria-label',(saved ? 'View or edit reminder for ' : 'Add reminder for ') + label);
+  };
+  function edit() {
+    hideRationalePreview();
+    const old = headingReminders.get(key);
+    openRationaleEditor(label,old?.text || '',old?.html || '',(text,html)=>{
+      if (text) headingReminders.set(key,{id,category,text,html});
+      else headingReminders.delete(key);
+      button.refreshReminder();
+      markTemplateDirty();
+    },button,true);
+  }
+  function preview() {
+    const saved = headingReminders.get(key);
+    if (!saved || !heading.getClientRects().length) return;
+    showRationalePreview(heading,saved.text,saved.html,edit);
+  }
+  heading.addEventListener('pointerenter',event=>{
+    if (event.pointerType !== 'touch' && headingReminders.has(key)) scheduleRationalePreviewShow(heading,preview);
+  });
+  heading.addEventListener('pointerleave',()=>scheduleRationalePreviewHide(heading));
+  heading.addEventListener('focus',preview);
+  heading.addEventListener('blur',()=>scheduleRationalePreviewHide(heading));
+  button.addEventListener('click',event=>{
+    event.preventDefault();
+    event.stopPropagation();
+    edit();
+  });
+  button.refreshReminder();
+  heading.prepend(button);
+}
+
 function moveChecklistNote(container, row, category) {
   category = resolveNoteCategory(container, category);
   const oldGroup = row.closest('.note-category');
@@ -4168,6 +4235,7 @@ function moveChecklistNote(container, row, category) {
       group.dataset.category = category;
       const title = document.createElement('summary');
       title.textContent = category;
+      attachHeadingReminder(title,container.id,category);
       title.style.setProperty('--category-ink', categoryTextColor(category));
       const rows = document.createElement('div');
       rows.className = 'checklist-list';
@@ -4944,6 +5012,7 @@ function renderPatientLinks(links = []) {
 
 function collectPromptFields() {
   return {
+    headingReminders: [...headingReminders.values()],
     antibioticChecklist: antibioticChecklist.getDefinition(),
     startTime: getField('startTime')?.value.trim() || '',
     endTime: getField('endTime')?.value.trim() || '',
@@ -5151,6 +5220,7 @@ function fillTemplatePrompts({keepCriteria = false} = {}) {
   setChecklistItems('safetyNetPrimaryList', template.prompts?.safetyNetPrimary || template.prompts?.safetyNet);
   setChecklistItems('safetyNetSecondaryList', template.prompts?.safetyNetSecondary);
   importPathwayNotes(template.prompts?.clinicalPathways);
+  restoreHeadingReminders(template.prompts?.headingReminders);
   renderPatientLinks(template.prompts?.patientLinks || []);
 
   [
@@ -5518,6 +5588,7 @@ async function signInUser() {
         try {
           saveAuthReturnDraft({
             templateId:activeTemplateId, audience:templateAudience, dirty:hasUnsavedTemplateEdits,
+            headingReminders: [...headingReminders.values()],
             checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
             patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
             regular:getField('prRegular')?.classList.contains('active'),
@@ -6750,6 +6821,7 @@ const ohcon = setupOhcon({
       const value=el.type==='checkbox'||el.type==='radio' ? el.checked : el.isContentEditable ? el.innerHTML : el.value ?? '';
       return [[id,value]];
     })),
+    headingReminders: [...headingReminders.values()],
     checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
     patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition() || null,
     regular:getField('prRegular')?.classList.contains('active') || false,
@@ -6772,6 +6844,7 @@ const ohcon = setupOhcon({
       }
       for (const id of checklistIds) setChecklistItems(id,draft.form.checklists[id] || []);
       importPathwayNotes(draft.form.clinicalPathways);
+      restoreHeadingReminders(draft.form.headingReminders);
       renderPatientLinks(draft.form.patientLinks || []);
       if(draft.form.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,draft.form.antibiotic,true);
       for (const [id,active] of [['prRegular',draft.form.regular],['prIrregular',draft.form.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -7163,6 +7236,9 @@ function setupNoteLibrary() {
   };
 }
 
+for (const heading of document.querySelectorAll('summary.exam-finding-label')) {
+  attachHeadingReminder(heading,heading.parentElement.querySelector('.editable-checklist').id);
+}
 const saveLibraryNote = setupNoteLibrary();
 
 function setupHeaderActionMenu() {
@@ -7267,6 +7343,7 @@ if (authReturnDraft) {
   if (allTemplates().some(template=>template.id===saved.templateId)) activeTemplateId=saved.templateId;
   for (const id of checklistIds) if (Array.isArray(saved.checklists?.[id])) setChecklistItems(id,saved.checklists[id]);
   importPathwayNotes(saved.clinicalPathways);
+  restoreHeadingReminders(saved.headingReminders);
   if (Array.isArray(saved.patientLinks)) renderPatientLinks(saved.patientLinks);
   if (saved.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,saved.antibiotic,true);
   for (const [id,active] of [['prRegular',saved.regular],['prIrregular',saved.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -7516,6 +7593,18 @@ min-height: 14px !important;
 }
 
 /* Edit/delete popup */
+html.theme-rncnp .card summary > button.heading-reminder {
+  float:right; margin:0 0 2px 6px; padding:3px 7px!important;
+  width:auto!important; min-height:28px!important; border-radius:8px!important;
+  font:600 12px/1.2 Tahoma,sans-serif!important; cursor:pointer;
+  color:#47515b!important; -webkit-text-fill-color:currentColor!important;
+  background:#fff!important; border:1px solid #cccac4!important; box-shadow:none!important;
+}
+html.theme-rncnp .card summary > button.heading-reminder.has-reminder {
+  color:#704007!important; background:#fff1c7!important; border-color:#c58d42!important;
+}
+.note-category > summary:has(.heading-reminder) {min-height:48px}
+@media print { .heading-reminder {display:none!important} }
 summary > .finding-count {
   display: inline-block;
   margin-inline-start: 8px;
