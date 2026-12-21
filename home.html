@@ -7173,5 +7173,73 @@ const firebaseConfig = {
 <script src="notepad-launcher.js?v=20261012-2"></script>
 <script src="calendar-launcher.js?v=30-page-anchor"></script>
 
+<style>
+  #homeTool {
+    width: min(1120px, 94vw);
+    height: 90dvh;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    color: var(--cep-text, #213947);
+    background: var(--cep-card-surface, white);
+    box-shadow: 0 20px 70px #10233855;
+  }
+  #homeTool[open] { display: flex; flex-direction: column; }
+  #homeTool::backdrop { background: rgb(14 30 44 / 55%); }
+  body:has(#homeTool[open]) { overflow: hidden; }
+  #homeTool .tool-bar { display:flex; align-items:center; gap:12px; padding:8px 12px 8px 18px; }
+  #homeToolTitle { flex:1; }
+  #homeTool a { color:inherit; font-size:14px; }
+  #homeTool button { background:transparent; color:inherit; border:0; font-size:26px; width:40px; height:40px; cursor:pointer; }
+  #homeTool iframe { width:100%; flex:1; min-height:0; border:0; }
+</style>
+<dialog id="homeTool" aria-labelledby="homeToolTitle">
+  <div class="tool-bar">
+    <strong id="homeToolTitle"></strong>
+    <a>Open full page</a>
+    <button type="button" aria-label="Close" autofocus>×</button>
+  </div>
+  <iframe title="Home tool"></iframe>
+</dialog>
+<script>
+(() => {
+  const dialog = document.getElementById('homeTool');
+  if (!dialog.showModal) return;
+  const frame = dialog.querySelector('iframe');
+  const fullPage = dialog.querySelector('a');
+  const tools = new Set(['OHcalc.html', 'vaccine-spacing.html', 'complete-vaccine-info.html', 'Calculator.html']);
+  let pending;
+  let timer;
+
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => frame.removeAttribute('src'));
+  document.addEventListener('click', event => {
+    clearTimeout(timer);
+    const previous = pending;
+    pending = null;
+    const link = event.target.closest('a.card, a.circle');
+    if (!link || !tools.has(link.getAttribute('href')) || event.defaultPrevented ||
+        event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    if (previous === link) {
+      location.assign(link.href);
+      return;
+    }
+    // Leave the card under the pointer until a second click or tap can arrive.
+    pending = link;
+    timer = setTimeout(() => {
+      pending = null;
+      fullPage.href = link.href;
+      document.getElementById('homeToolTitle').textContent = frame.title = link.textContent.trim();
+      frame.src = link.href;
+      dialog.showModal();
+    }, event.detail === 0 ? 0 : 350);
+  });
+})();
+</script>
+
 </body>
 </html>
