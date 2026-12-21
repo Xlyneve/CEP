@@ -1286,7 +1286,22 @@ function prepareSearchClipboard(copyText, copyHtml) {
   const doc = copyHtml && new DOMParser().parseFromString(String(copyHtml), 'text/html');
   // Match direct Recall copies. Rich paste targets can add paragraph spacing.
   if (doc && doc.body.firstElementChild?.dataset.cepRecallClipboard === 'true') {
-    return { plainText: CEPNoteClipboardText.read(copyHtml), safeHtml: '' };
+    const note = doc.body.firstElementChild;
+    // HTML indentation around a visible break isn't another Enter.
+    // Leave legacy text-only notes and consecutive BRs intact.
+    if (note.querySelector('br,div,p')) {
+      const walker = doc.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!/[\r\n]/.test(node.data)) continue;
+        node.data = node.data.replace(/[ \t\r\n]*[\r\n][ \t\r\n]*/g, ' ');
+        if (node.previousSibling?.matches?.('br,div,p') || !node.previousSibling)
+          node.data = node.data.trimStart();
+        if (node.nextSibling?.matches?.('br,div,p') || !node.nextSibling)
+          node.data = node.data.trimEnd();
+      }
+    }
+    return { plainText: CEPNoteClipboardText.read(note), safeHtml: '', recall: true };
   }
   const clinical = doc && doc.querySelector('[data-cep-clinical-clipboard="true"]');
   return {
@@ -1295,7 +1310,11 @@ function prepareSearchClipboard(copyText, copyHtml) {
   };
 }
 async function writeSearchClipboard(copyText, copyHtml, prepared) {
-  const { plainText, safeHtml } = prepared || prepareSearchClipboard(copyText, copyHtml);
+  const { plainText, safeHtml, recall } = prepared || prepareSearchClipboard(copyText, copyHtml);
+  if (recall && navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(plainText); return; }
+    catch (_) { /* Fall back to the copy event if permissions prevent writing. */ }
+  }
   // A native copy event can commit both formats synchronously, avoiding the
   // delayed rich-clipboard promise on some desktop browsers. Keep the async
   // API as a fallback when the browser does not permit this command.
