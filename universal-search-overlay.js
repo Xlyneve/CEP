@@ -1144,6 +1144,7 @@ export function getSearchCopyHtml(entry) {
   const size = sizes[file];
   if (!html) return html;
   const wrapper = document.createElement('div');
+  if(file === 'recalls.html') wrapper.dataset.cepRecallClipboard = 'true';
   if(file === 'clinicalnotes.html') wrapper.dataset.cepClinicalClipboard = 'true';
   if(window.CEPSecurity?.setHTML)window.CEPSecurity.setHTML(wrapper,html);
   else wrapper.innerHTML=html;
@@ -1282,8 +1283,12 @@ function openSearchYouTubeUrl(rawUrl) {
 function richNoteToClinicalText(htmlContent) { return CEPNoteClipboardText.read(htmlContent, {tableSeparator:' '}); }
 
 function prepareSearchClipboard(copyText, copyHtml) {
-  const clinical = copyHtml && new DOMParser().parseFromString(String(copyHtml), 'text/html')
-    .querySelector('[data-cep-clinical-clipboard="true"]');
+  const doc = copyHtml && new DOMParser().parseFromString(String(copyHtml), 'text/html');
+  // Match direct Recall copies. Rich paste targets can add paragraph spacing.
+  if (doc && doc.body.firstElementChild?.dataset.cepRecallClipboard === 'true') {
+    return { plainText: CEPNoteClipboardText.read(copyHtml), safeHtml: '' };
+  }
+  const clinical = doc && doc.querySelector('[data-cep-clinical-clipboard="true"]');
   return {
     plainText: clinical ? richNoteToClinicalText(copyHtml) : copyHtml ? CEPNoteClipboardText.read(copyHtml) : String(copyText || '').trim(),
     safeHtml: copyHtml && window.CEPSecurity?.sanitizeHTML ? window.CEPSecurity.sanitizeHTML(String(copyHtml)) : ''
