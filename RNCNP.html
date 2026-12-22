@@ -3602,7 +3602,7 @@ function splitPromptToItems(value) {
   if (Array.isArray(value)) {
     return value
       .map(v => {
-        if (v?.divider === 'AND' || v?.divider === 'OR') return {text:'',divider:v.divider,inGeneral:!!v.inGeneral};
+        if (v?.divider === 'AND' || v?.divider === 'OR') return {text:'',divider:v.divider,inGeneral:!!v.inGeneral, category:typeof v.category === "string" ? v.category : ""};
         if (typeof v === 'string') {
           return {
             text: v.trim(),
@@ -4396,6 +4396,29 @@ function attachCategoryDrag(group, title, container) {
   grip.onlostpointercapture = grip.onpointercancel = () => finish(false);
 }
 
+function ensureChecklistCategory(container, category) {
+  let group = [...container.querySelectorAll('.note-category')].find(item => item.dataset.category === category);
+  if (!group) {
+    group = document.createElement('details');
+    group.className = 'note-category';
+    group.dataset.category = category;
+    const title = document.createElement('summary');
+    title.textContent = category;
+    attachHeadingReminder(title,container.id,category);
+    title.style.setProperty('--category-ink', categoryTextColor(category));
+    const rows = document.createElement('div');
+    rows.className = 'checklist-list';
+    group.append(title, rows);
+    attachCategoryDrag(group,title,container);
+    container.insertBefore(group, container.querySelector('.checklist-add-row'));
+    group.ontoggle = () => {
+      if (group.open) rows.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
+    };
+  }
+  group.open = true;
+  return group;
+}
+
 function moveChecklistNote(container, row, category) {
   category = resolveNoteCategory(container, category);
   const oldGroup = row.closest('.note-category');
@@ -4405,25 +4428,7 @@ function moveChecklistNote(container, row, category) {
     general.append(row);
   } else {
     row.dataset.category = category;
-    let group = [...container.querySelectorAll('.note-category')].find(item => item.dataset.category === category);
-    if (!group) {
-      group = document.createElement('details');
-      group.className = 'note-category';
-      group.dataset.category = category;
-      const title = document.createElement('summary');
-      title.textContent = category;
-      attachHeadingReminder(title,container.id,category);
-      title.style.setProperty('--category-ink', categoryTextColor(category));
-      const rows = document.createElement('div');
-      rows.className = 'checklist-list';
-      group.append(title, rows);
-      attachCategoryDrag(group,title,container);
-      container.insertBefore(group, container.querySelector('.checklist-add-row'));
-      group.ontoggle = () => {
-        if (group.open) rows.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
-      };
-    }
-    group.open = true;
+    const group = ensureChecklistCategory(container, category);
     group.lastElementChild.append(row);
   }
   if (oldGroup && !oldGroup.querySelector('.checklist-row')) oldGroup.remove();
@@ -4589,8 +4594,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     action.onclick = event => {
       event.stopPropagation();
       optionsMenu.hidden = true;
-      const anchor = row.closest('.note-category') || row;
-      anchor.after(addDivider(container,divider,anchor === row));
+      row.after(addDivider(container,divider,false));
       markTemplateDirty();
     };
     optionsMenu.append(action);
@@ -4892,15 +4896,20 @@ function addDivider(container, divider, inGeneral) {
   else container.querySelector('.checklist-add-row').before(bar);
 
   function move(down) {
-    // Treat a named category as one unit, but allow individual ungrouped findings.
-    const order = [...container.children].flatMap(node =>
-      node === general ? [...general.children] :
-      node.matches('.note-category,.finding-divider') ? [node] : []);
+    // Step through expanded categories one finding at a time.
+    const order = [...container.children].flatMap(node => {
+      if (node === general) return [...node.children];
+      if (node.matches('.note-category[open]')) return [...node.lastElementChild.children];
+      return node.matches('.note-category,.finding-divider') ? [node] : [];
+    });
     const target = order[order.indexOf(bar) + (down ? 1 : -1)];
     if (!target) return;
     const focus = document.activeElement;
-    if (down) target.after(bar);
-    else target.before(bar);
+    const group = target.closest('.note-category');
+    const edge = down ? target.nextElementSibling : target.previousElementSibling;
+    const anchor = group && !edge ? group : target;
+    if (down) anchor.after(bar);
+    else anchor.before(bar);
     focus?.focus({preventScroll:true});
     bar.scrollIntoView({block:'nearest'});
     markTemplateDirty();
@@ -4993,6 +5002,11 @@ function initEditableChecklist(id, seedItems = []) {
   // Saved rows follow visual order, including the ungrouped block.
   const general = container.querySelector(':scope > .checklist-list');
   seedItems.forEach(item => {
+    if (item.divider && item.category) {
+      const group = ensureChecklistCategory(container,item.category);
+      group.lastElementChild.append(addDivider(container,item.divider,false));
+      return;
+    }
     if (item.divider && !item.inGeneral) return addDivider(container,item.divider,false);
     if (!item.category && !general.childElementCount) {
       container.insertBefore(general,container.querySelector('.checklist-add-row'));
@@ -5027,7 +5041,8 @@ function getChecklistItems(id, singleRow = null) {
   return (singleRow ? [singleRow] : [...container.querySelectorAll('.checklist-row,.finding-divider')])
     .map(row => {
       if (row.dataset.divider) return {
-        divider:row.dataset.divider, text:'', inGeneral:row.parentElement !== container
+        divider:row.dataset.divider, text:'', inGeneral:row.parentElement.parentElement === container,
+        category:row.closest('.note-category')?.dataset.category || ''
       };
       const lineBreakButton =
         row.querySelector('.line-break-toggle');
