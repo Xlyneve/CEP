@@ -166,7 +166,7 @@
 
       .med-name {
         margin-bottom: 1px;
-        font-size: 1.32rem;
+        font-size: 1rem;
         font-weight: 700;
         line-height: 1.18;
         color: #111;
@@ -1149,7 +1149,7 @@
       import { historyFor } from "./record-history.js?v=2";
       let tableReference, notesDocumentReference, historyStore, tableBase, notesBase;
       let savingTable = false;
-      const expanded = new WeakSet();
+      const expanded = new WeakMap();
       const expandButton = document.getElementById("expandMeds");
       const noteDraft = () => ["noteTitleInput","noteBodyInput"].some(id => document.getElementById(id).value.trim());
       const editingCard = () => medicationRows.some(row => row.isEditing);
@@ -1162,7 +1162,7 @@
       }
       function fold(card, row, open) {
         if (row.isEditing) return;
-        if (open) expanded.add(row); else expanded.delete(row);
+        expanded.set(row, open);
         card.classList.toggle("is-folded", !open);
         card.querySelector(".med-name").setAttribute("aria-expanded", String(open));
       }
@@ -1551,12 +1551,12 @@ ${
             name.classList.add("med-title-trigger");
             name.setAttribute("role","button");
             name.tabIndex = 0;
-            fold(card, rowData, expanded.has(rowData));
+            fold(card, rowData, expanded.get(rowData) ?? !!card.querySelector(".notes-section"));
             const toggle = event => {
               event.stopPropagation();
               if (window.getSelection()?.toString()) return;
               fold(card,rowData,card.classList.contains("is-folded"));
-              if (expanded.has(rowData)) selectCard(index);
+              if (expanded.get(rowData)) selectCard(index);
               refreshExpandButton();
             };
             name.onclick = toggle;
@@ -1623,7 +1623,7 @@ ${
 
       function editSingleCard(index) {
         if (!medicationRows[index] || medicationRows[index].isEditing || finishFirst()) return;
-        expanded.add(medicationRows[index]);
+        expanded.delete(medicationRows[index]);
 
         if (!editSnapshots[index]) {
           editSnapshots[index] = cloneMedicationRow(medicationRows[index]);
@@ -1641,7 +1641,7 @@ ${
         if (!await saveTableToFirebase(sorted)) return;
         medicationRows[index].isEditing = false;
         medicationRows[index].isNew = false;
-        expanded.add(medicationRows[index]);
+        expanded.delete(medicationRows[index]);
         medicationRows = sorted;
         selectedCardIndex = null;
         editSnapshots = {};
