@@ -4581,6 +4581,20 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     note.focus();
   });
   optionsMenu.appendChild(abnormalBtn);
+  for (const divider of ['AND','OR']) {
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'checklist-menu-action';
+    action.textContent = 'Add ' + divider;
+    action.onclick = event => {
+      event.stopPropagation();
+      optionsMenu.hidden = true;
+      const anchor = row.closest('.note-category') || row;
+      anchor.after(addDivider(container,divider,anchor === row));
+      markTemplateDirty();
+    };
+    optionsMenu.append(action);
+  }
   const categories = document.createElement('div');
   categories.className = 'note-category-actions';
   categories.setAttribute('role','group');
@@ -4895,6 +4909,7 @@ function addDivider(container, divider, inGeneral) {
     button.onclick = run;
     bar.append(button);
   }
+  return bar;
 }
 
 function initEditableChecklist(id, seedItems = []) {
@@ -4920,20 +4935,6 @@ function initEditableChecklist(id, seedItems = []) {
   `;
 
   const addInput = container.querySelector('.checklist-new-input');
-
-  for (const divider of ['AND','OR']) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'divider-control';
-    button.textContent = '+ ' + divider;
-    button.title = 'Add visual ' + divider + ' separator';
-    button.onclick = () => {
-      addFromInput();
-      addDivider(container,divider,!container.querySelector('.note-category'));
-      markTemplateDirty();
-    };
-    addInput.parentElement.append(button);
-  }
 
   const addFromInput = () => {
     const value = addInput?.value.trim() || '';
@@ -7258,6 +7259,16 @@ function setupNoteLibrary() {
     const token = session;
     target = id;
     screen('My Library',id ? path(id) : 'Reusable checklist groups');
+    if (id && !single) {
+      for (const divider of ['AND','OR']) {
+        body.append(button('Add ' + divider, () => {
+          const container = getField(id);
+          addDivider(container,divider,!container.querySelector('.note-category'));
+          markTemplateDirty();
+          dialog.close();
+        }));
+      }
+    }
     dialog.showModal();
     status.textContent = 'Connecting…';
     try {
@@ -7919,17 +7930,12 @@ html.theme-rncnp .card button.category-grip {
 .finding-divider strong::before,.finding-divider strong::after {
   content:""; flex:1; height:1px; background:currentColor; opacity:.35;
 }
-html.theme-rncnp .card .checklist-add-row {
-  display:flex!important; align-items:center; gap:4px; flex-wrap:wrap;
-}
-.card .checklist-add-row textarea {flex:1 1 105px}
-html.theme-rncnp .card :is(.finding-divider,.checklist-add-row) button.divider-control,
 html.theme-rncnp .card .finding-divider button {
   width:auto!important; min-width:30px!important; min-height:32px!important;
   padding:4px 6px!important; margin:0!important; font-size:13px!important;
   white-space:nowrap; cursor:pointer;
 }
-@media print { .finding-divider button,.divider-control {display:none!important} }
+@media print { .finding-divider button {display:none!important} }
 .note-category.category-moving {opacity:.55}
 .category-moving .category-grip {cursor:grabbing!important}
 .editable-checklist > .category-drop-top {outline:0; border-top:3px solid #39758c!important}
