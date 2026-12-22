@@ -3602,6 +3602,7 @@ function splitPromptToItems(value) {
   if (Array.isArray(value)) {
     return value
       .map(v => {
+        if (v?.divider === 'AND' || v?.divider === 'OR') return {text:'',divider:v.divider,inGeneral:!!v.inGeneral};
         if (typeof v === 'string') {
           return {
             text: v.trim(),
@@ -3620,7 +3621,7 @@ function splitPromptToItems(value) {
           abnormal: !!v?.abnormal
         };
       })
-      .filter(item => item.text);
+      .filter(item => item.text || item.divider);
   }
 
   return String(value || '')
@@ -4322,7 +4323,7 @@ function attachCategoryDrag(group, title, container) {
   grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
   title.append(grip);
   const blocks = () => [...container.children].filter(el =>
-    el.matches('.note-category') || (el.matches('.checklist-list') && el.childElementCount));
+    el.matches('.note-category,.finding-divider') || (el.matches('.checklist-list') && el.childElementCount));
   function place(before) {
     if (before === group || before === group.nextElementSibling) return;
     container.insertBefore(group,before);
@@ -4857,6 +4858,45 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
 
 }
 
+function addDivider(container, divider, inGeneral) {
+  const bar = document.createElement('div');
+  bar.className = 'finding-divider';
+  bar.dataset.divider = divider;
+  const label = document.createElement('strong');
+  label.textContent = divider;
+  bar.append(label);
+  const general = container.querySelector(':scope > .checklist-list');
+  if (inGeneral) general.append(bar);
+  else container.querySelector('.checklist-add-row').before(bar);
+
+  function move(down) {
+    // Treat a named category as one unit, but allow individual ungrouped findings.
+    const order = [...container.children].flatMap(node =>
+      node === general ? [...general.children] :
+      node.matches('.note-category,.finding-divider') ? [node] : []);
+    const target = order[order.indexOf(bar) + (down ? 1 : -1)];
+    if (!target) return;
+    const focus = document.activeElement;
+    if (down) target.after(bar);
+    else target.before(bar);
+    focus?.focus({preventScroll:true});
+    bar.scrollIntoView({block:'nearest'});
+    markTemplateDirty();
+  }
+  for (const [icon, action, run] of [
+    ['↑','Move up',()=>move(false)], ['↓','Move down',()=>move(true)],
+    ['×','Remove',()=>{bar.remove(); markTemplateDirty();}]
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = icon;
+    button.title = action + ' – ' + divider + ' separator';
+    button.setAttribute('aria-label',button.title);
+    button.onclick = run;
+    bar.append(button);
+  }
+}
+
 function initEditableChecklist(id, seedItems = []) {
   const container = getField(id);
   if (!container) return;
@@ -4881,6 +4921,20 @@ function initEditableChecklist(id, seedItems = []) {
 
   const addInput = container.querySelector('.checklist-new-input');
 
+  for (const divider of ['AND','OR']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'divider-control';
+    button.textContent = '+ ' + divider;
+    button.title = 'Add visual ' + divider + ' separator';
+    button.onclick = () => {
+      addFromInput();
+      addDivider(container,divider,!container.querySelector('.note-category'));
+      markTemplateDirty();
+    };
+    addInput.parentElement.append(button);
+  }
+
   const addFromInput = () => {
     const value = addInput?.value.trim() || '';
     if (!value) return;
@@ -4901,9 +4955,11 @@ function initEditableChecklist(id, seedItems = []) {
   // Saved rows follow visual order, including the ungrouped block.
   const general = container.querySelector(':scope > .checklist-list');
   seedItems.forEach(item => {
+    if (item.divider && !item.inGeneral) return addDivider(container,item.divider,false);
     if (!item.category && !general.childElementCount) {
       container.insertBefore(general,container.querySelector('.checklist-add-row'));
     }
+    if (item.divider) return addDivider(container,item.divider,true);
   createChecklistRow(
     container,
     item.text || '',
@@ -4930,8 +4986,11 @@ function getChecklistItems(id, singleRow = null) {
   const container = getField(id);
   if (!container) return [];
 
-  return (singleRow ? [singleRow] : [...container.querySelectorAll('.checklist-row')])
+  return (singleRow ? [singleRow] : [...container.querySelectorAll('.checklist-row,.finding-divider')])
     .map(row => {
+      if (row.dataset.divider) return {
+        divider:row.dataset.divider, text:'', inGeneral:row.parentElement !== container
+      };
       const lineBreakButton =
         row.querySelector('.line-break-toggle');
 
@@ -4957,7 +5016,7 @@ function getChecklistItems(id, singleRow = null) {
         abnormal: row.dataset.abnormal === 'true'
       };
     })
-    .filter(item => item.text);
+    .filter(item => item.text || item.divider);
 }
 
 function getCheckedChecklistTexts(id) {
@@ -7227,7 +7286,7 @@ function setupNoteLibrary() {
       else if (!id) browse();
       else {
         status.textContent = '';
-        const items = getChecklistItems(id);
+        const items = getChecklistItems(id).filter(item=>!item.divider);
         const save = button('Save group to My Library',()=>edit({source:id,items}));
         save.disabled = !items.length;
         body.append(save,button('Insert from My Library',browse,'lib-primary'));
@@ -7852,6 +7911,25 @@ html.theme-rncnp .card button.category-grip {
   background:transparent!important; box-shadow:none!important; color:#555!important;
   font:20px/1 sans-serif!important; cursor:grab; touch-action:none; user-select:none;
 }
+.finding-divider, .finding-divider strong {
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+.finding-divider {margin:6px 0; width:100%}
+.finding-divider strong {flex:1; font-size:13px; letter-spacing:.09em}
+.finding-divider strong::before,.finding-divider strong::after {
+  content:""; flex:1; height:1px; background:currentColor; opacity:.35;
+}
+html.theme-rncnp .card .checklist-add-row {
+  display:flex!important; align-items:center; gap:4px; flex-wrap:wrap;
+}
+.card .checklist-add-row textarea {flex:1 1 105px}
+html.theme-rncnp .card :is(.finding-divider,.checklist-add-row) button.divider-control,
+html.theme-rncnp .card .finding-divider button {
+  width:auto!important; min-width:30px!important; min-height:32px!important;
+  padding:4px 6px!important; margin:0!important; font-size:13px!important;
+  white-space:nowrap; cursor:pointer;
+}
+@media print { .finding-divider button,.divider-control {display:none!important} }
 .note-category.category-moving {opacity:.55}
 .category-moving .category-grip {cursor:grabbing!important}
 .editable-checklist > .category-drop-top {outline:0; border-top:3px solid #39758c!important}
