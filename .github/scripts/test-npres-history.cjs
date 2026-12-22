@@ -7,7 +7,7 @@ p.on('dialog',async d=>{console.log(d.type(),d.message().slice(0,62));await d.ac
 const sdk=`
 export const collection=(db,id)=>({firestore:db,id,path:id}),doc=(db,...parts)=>{const path=[db.path,...parts].filter(Boolean).join('/');return {firestore:db.firestore||db,path,id:path.split('/').pop(),parent:{id:path.split('/')[0]}}}
 export const orderBy=()=>{},limit=()=>{},startAfter=()=>{},query=x=>x,serverTimestamp=()=>({toDate:()=>new Date()})
-const data=window.records={'medications/medTable':{rows:Array.from({length:30},(_,i)=>({medication:'Example '+i,firstLine:'Sample content '+i,notes:'Testing'}))},'personalNotes/notesPanel':{notes:[]}}
+const data=window.records={'medications/medTable':{rows:Array.from({length:30},(_,i)=>({medication:'Example '+i,firstLine:'Sample content '+i,notes:i===0?'<br>&nbsp;':i===1?'':'Testing'}))},'personalNotes/notesPanel':{notes:[]}}
 window.reads=[]
 export async function getDocFromServer(ref){reads.push(ref.path);const val=structuredClone(data[ref.path]);return {data:()=>val,exists:()=>!!val}}
 export async function getDocs(q){let docs=Object.entries(data).filter(([k])=>k.startsWith(q.path+'/')).map(([k,v])=>({ref:doc(q.firestore,k),data:()=>v}));return {docs,empty:!docs.length,size:docs.length}}
@@ -23,9 +23,9 @@ if(f.endsWith('.css'))contentType='text/css'
 return r.fulfill({body,contentType,headers:{'Access-Control-Allow-Origin':'*'}})})
 await p.goto('https://example.org/Npres.html')
 const l=x=>p.locator(x), count=x=>l(x).count()
-await l('.med-title-trigger').first().waitFor();assert.equal(await count('.is-folded'),30)
+await l('.med-title-trigger').first().waitFor();assert.equal(await count('.is-folded'),2)
 assert.deepEqual(await p.evaluate(()=>reads),['medications/medTable'])
-await l('.med-title-trigger').first().tap();assert.equal(await count('.is-folded'),29)
+await l('.med-title-trigger').first().tap();assert.equal(await count('.is-folded'),1)
 await l('#expandMeds').click();assert.equal(await count('.is-folded'),0)
 await p.evaluate(()=>window.scrollBy(0,700));assert.equal((await l('#medTools').boundingBox()).y,0);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390)
 await l('#searchInput').fill('Example 26');await p.waitForTimeout(220);assert.equal(await count('.med-card:not(.hidden-card)'),1)
