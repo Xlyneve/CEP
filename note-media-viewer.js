@@ -368,9 +368,11 @@ function getSearchTableZoomUi() {
   const cancelWheelZoom = () => {};
   const closeZoom = () => {
     if (root.hidden) return;
-    cancelDrag(); cancelWheelZoom(); root.close(); root.hidden = true; stage.replaceChildren(); table = null; document.body.style.overflow = previousBodyOverflow; previousFocus?.focus?.({preventScroll:true});
+    cancelDrag(); cancelWheelZoom(); root.close(); root.hidden = true; stage.replaceChildren(); table = null; pinTable=null; document.body.style.overflow = previousBodyOverflow; previousFocus?.focus?.({preventScroll:true});
   };
+  let pinTable=null;
   const open = sourceTable => {
+    pinTable=sourceTable.closest('.cep-home-pin-card') ? sourceTable : null;
     previousFocus = document.activeElement;
     const card = sourceTable.closest('.cep-search-source,.universal-search-native-card,.cep-global-search-result');
     title.textContent = card?.querySelector('.cep-source-title,.cep-source-note-title,.universal-search-native-title,strong')?.textContent.trim() || 'Expanded table';
@@ -423,6 +425,11 @@ function getSearchTableZoomUi() {
     [...table.rows].forEach((row, index) => {
       row.classList.remove('cep-table-row-selected'); row.removeAttribute('aria-current');
       if (index < (table.tHead?.rows.length || 1) || row.parentElement.tagName === 'TFOOT') return;
+      if (pinTable && row.classList.contains('cep-pin-selected')) {
+        row.classList.remove('cep-pin-selected');
+        row.classList.add('cep-table-row-selected');
+        row.setAttribute('aria-current','true');
+      }
       row.dataset.cepHighlightRow = 'true'; row.tabIndex = 0;
       row.title = 'Click to highlight this row; click again to clear';
     });
@@ -443,6 +450,7 @@ function getSearchTableZoomUi() {
     const wasSelected = row.classList.contains('cep-table-row-selected');
     clearRowHighlight();
     if (!wasSelected) { row.classList.add('cep-table-row-selected'); row.setAttribute('aria-current','true'); }
+    pinTable?.dispatchEvent(new CustomEvent('cep-pin-row-change',{detail:wasSelected ? -1 : row.rowIndex}));
   };
   viewport.addEventListener('click', event => {
     if (event.target.closest('a,button,input,select,textarea,.pn-definition,.cep-shared-definition,.cep-xgpt-concept,.xgpt-concept-link')) return;
