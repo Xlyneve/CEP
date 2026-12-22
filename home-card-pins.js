@@ -360,6 +360,53 @@
     const bottom=Math.max(...[...surface.children].map(node=>node.getBoundingClientRect().bottom+surface.scrollTop*scale));
     surface.style.setProperty('overflow-y',bottom<=edge+1?'hidden':'auto','important');
   }
+  function bindPinHighlights(card,pin) {
+    const key='cep-pin-rows:v1:'+pin.key+':'+pin.pinnedAt;
+    const tables=[...card.querySelectorAll('table')];
+    if(!tables.length)return;
+    if(!document.getElementById('cep-pin-row-style')){
+      const style=document.createElement('style');
+      style.id='cep-pin-row-style';
+      style.textContent=`
+        html:root:root:root:root:root:root:root:root:root:root body .cep-home-pin .cep-home-pin-card tr.cep-pin-selected > :is(td,th) {
+          --cep-cell-body:var(--clinical-accent,var(--page-header-solid,#b9a3cd))!important;
+          --cep-cell-heading:var(--cep-cell-body)!important;
+          background:var(--cep-cell-body)!important;
+        }
+        html:root:root:root:root:root:root:root:root:root:root body .cep-home-pin .cep-home-pin-card tr.cep-pin-selected > :is(td,th),
+        html:root:root:root:root:root:root:root:root:root:root body .cep-home-pin .cep-home-pin-card tr.cep-pin-selected > :is(td,th) :not(mark,mark *,[style*="background"],[style*="background"] *) {
+          color:var(--clinical-accent-ink,var(--page-header-ink,#302b34))!important;
+          -webkit-text-fill-color:currentColor!important;
+        }`;
+      document.head.append(style);
+    }
+    // Avoid retaining note text or applying an old index to changed content.
+    function signature(table){
+      let hash=2166136261;
+      for(const row of table.rows)for(const cell of row.cells){
+        const value=cell.textContent.trim()+'\x1f';
+        for(let i=0;i<value.length;i++)hash=Math.imul(hash^value.charCodeAt(i),16777619);
+      }
+      return table.rows.length+':'+hash;
+    }
+    let saved={};
+    try{saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
+    tables.forEach((table,index)=>{
+      const stamp=signature(table);
+      const show=selected=>Array.from(table.rows).forEach((row,i)=>row.classList.toggle('cep-pin-selected',i===selected));
+      show(saved[index]?.stamp===stamp?saved[index].row:-1);
+      table.addEventListener('cep-pin-row-change',event=>{
+        const row=event.detail;
+        show(row);
+        if(row<0)delete saved[index];
+        else saved[index]={stamp,row};
+        try{
+          if(Object.keys(saved).length)localStorage.setItem(key,JSON.stringify(saved));
+          else localStorage.removeItem(key);
+        }catch{}
+      });
+    });
+  }
   function paint(widget,pin) {
     const content=widget.querySelector('.cep-home-pin-content');content.replaceChildren();
     const card=document.createElement('div');card.className='cep-home-pin-card';
@@ -403,6 +450,7 @@
     card.querySelectorAll('.cep-table-preview-hidden').forEach(row=>row.classList.remove('cep-table-preview-hidden'));
     card.querySelectorAll('.cep-table-preview-footer,.cep-source-card-date,.timestamp').forEach(node=>node.remove());
     content.append(card);widget.setAttribute('aria-label','Pinned note: '+entry.title);
+    bindPinHighlights(card,pin);
     freezePinTableLayout(card);
     applyPinZoom(widget);
     const surface=card.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form')||card;
