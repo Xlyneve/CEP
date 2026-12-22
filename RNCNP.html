@@ -4872,6 +4872,17 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
 
 }
 
+function closeDividerMenu(menu) {
+  menu.hidden = true;
+  menu.previousElementSibling.setAttribute('aria-expanded','false');
+}
+
+document.addEventListener('click', event => {
+  document.querySelectorAll('.finding-divider .checklist-options-menu:not([hidden])').forEach(menu => {
+    if (!menu.parentElement.contains(event.target)) closeDividerMenu(menu);
+  });
+}, true);
+
 function addDivider(container, divider, inGeneral) {
   const bar = document.createElement('div');
   bar.className = 'finding-divider';
@@ -4897,17 +4908,46 @@ function addDivider(container, divider, inGeneral) {
     bar.scrollIntoView({block:'nearest'});
     markTemplateDirty();
   }
-  for (const [icon, action, run] of [
-    ['↑','Move up',()=>move(false)], ['↓','Move down',()=>move(true)],
-    ['×','Remove',()=>{bar.remove(); markTemplateDirty();}]
+  const wrap = document.createElement('div');
+  wrap.className = 'checklist-options-wrap';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.textContent = '⋯';
+  toggle.setAttribute('aria-label',divider + ' separator options');
+  toggle.setAttribute('aria-expanded','false');
+  const menu = document.createElement('div');
+  menu.className = 'checklist-options-menu';
+  menu.hidden = true;
+  wrap.append(toggle,menu);
+  bar.append(wrap);
+  toggle.onclick = () => {
+    if (!menu.hidden) return closeDividerMenu(menu);
+    document.querySelectorAll('.checklist-options-menu').forEach(other => other.hidden = true);
+    menu.hidden = false;
+    toggle.setAttribute('aria-expanded','true');
+  };
+  wrap.onkeydown = event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      event.stopPropagation();
+      closeDividerMenu(menu);
+      toggle.focus();
+    }
+  };
+
+  for (const [action, run] of [
+    ['Move up',()=>move(false)], ['Move down',()=>move(true)],
+    ['Remove',()=>{bar.remove(); markTemplateDirty();}]
   ]) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = icon;
-    button.title = action + ' – ' + divider + ' separator';
-    button.setAttribute('aria-label',button.title);
-    button.onclick = run;
-    bar.append(button);
+    button.className = 'checklist-menu-action';
+    button.textContent = action;
+    button.onclick = () => {
+      closeDividerMenu(menu);
+      toggle.focus({preventScroll:true});
+      run();
+    };
+    menu.append(button);
   }
   return bar;
 }
@@ -7930,12 +7970,12 @@ html.theme-rncnp .card button.category-grip {
 .finding-divider strong::before,.finding-divider strong::after {
   content:""; flex:1; height:1px; background:currentColor; opacity:.35;
 }
-html.theme-rncnp .card .finding-divider button {
+html.theme-rncnp .card .finding-divider .checklist-options-wrap > button {
   width:auto!important; min-width:30px!important; min-height:32px!important;
   padding:4px 6px!important; margin:0!important; font-size:13px!important;
   white-space:nowrap; cursor:pointer;
 }
-@media print { .finding-divider button {display:none!important} }
+@media print { .finding-divider .checklist-options-wrap {display:none!important} }
 .note-category.category-moving {opacity:.55}
 .category-moving .category-grip {cursor:grabbing!important}
 .editable-checklist > .category-drop-top {outline:0; border-top:3px solid #39758c!important}
