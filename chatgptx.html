@@ -1945,7 +1945,7 @@ html:root:root:root:root:root:root:root:root:root body #formatToolbar :is(#highl
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
 
 <script type="module">
-import { normalizeNoteTable, addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
+import { chooseNoteTableHeader, createNoteTable, normalizeNoteTable, addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
 /* =========================
    Firebase init
 ========================= */
@@ -2444,31 +2444,6 @@ document.addEventListener('mousedown', (e) => {
   if (cell?.isContentEditable) lastTableCell = cell;
 }, true);
 
-function makeTable(rows = 2, cols = 2) {
-  const table = document.createElement('table');
-  table.className = 'editable-table';
-  table.setAttribute('data-editable-table', '1');
-
-  const tbody = document.createElement('tbody');
-
-  for (let r = 0; r < rows; r++) {
-    const tr = document.createElement('tr');
-    for (let c = 0; c < cols; c++) {
-      const td = document.createElement(r === 0 ? 'th' : 'td');
-      const cell = document.createElement('div');
-      cell.className = 'cellBox';
-      cell.contentEditable = 'true';
-      cell.innerHTML = '&nbsp;';
-      td.appendChild(cell);
-      tr.appendChild(td);
-    }
-    tbody.appendChild(tr);
-  }
-
-  table.appendChild(tbody);
-  return table;
-}
-
 function getClosestTableContext() {
   const editor = getActiveEditor();
   if (!editor) return null;
@@ -2528,9 +2503,14 @@ function insertNodeAtCaret(node) {
   saveCaret();
 }
 
-document.getElementById('insertTableBtn')?.addEventListener('mousedown', (e) => {
+document.getElementById('insertTableBtn')?.addEventListener('mousedown', async (e) => {
   e.preventDefault(); e.stopPropagation();
-  const t = makeTable(2, 2);
+  const editor = getActiveEditor();
+  const stickyHeader = await chooseNoteTableHeader(editor);
+  if (stickyHeader === null) return;
+  const t = createNoteTable(2, 2, {stickyHeader, header:true, makeCell:makeNewNoteTableCell});
+  t.classList.add('editable-table');
+  t.setAttribute('data-editable-table', '1');
   insertNodeAtCaret(t);
   setTimeout(() => t.querySelector('.cellBox')?.focus?.(), 0);
 }, true);
