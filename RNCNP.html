@@ -4139,16 +4139,23 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
 
 const noteCategories = ['Viral', 'Bacterial'];
 
-function styleCategoryHeading(heading, category) {
-  const name = category.trim().toLowerCase();
-  const presets = new Map([
-    ['viral', '#ff93d1'], ['bacterial', '#ffe34f'],
-    ['allergic', '#80f2ba'], ['other', '#c7a5ff']
-  ]);
-  const custom = ['#ffab63', '#77eafa', '#ff958a', '#c4f769', '#a8baff', '#f6a8ff'];
-  let index = 0;
-  for (const char of name) index = (index * 31 + char.codePointAt(0)) % custom.length;
-  heading.style.setProperty('--category-fill', presets.get(name) || custom[index]);
+let headingHue = Math.random() * 360;
+
+function styleCategoryHeading(heading) {
+  const headingFills = new Set(Array.from(document.querySelectorAll('.note-category > summary'),
+    title => title.style.getPropertyValue('--category-fill')));
+  // Space successive hues apart and check the actual rounded RGB values.
+  let fill;
+  do {
+    headingHue = (headingHue + 137.508) % 360;
+    const low = 143 + Math.floor(Math.random() * 32);
+    const channels = [0, 4, 2].map(offset => {
+      const k = (headingHue / 60 + offset) % 6;
+      return Math.round(low + (255 - low) * Math.max(0, Math.min(1, Math.abs(k - 3) - 1)));
+    });
+    fill = 'rgb(' + channels.join(', ') + ')';
+  } while (headingFills.has(fill));
+  heading.style.setProperty('--category-fill', fill);
   heading.style.setProperty('--category-ink', '#302044');
 }
 
@@ -4268,7 +4275,6 @@ function attachHeadingReminder(heading, id, category = '') {
         key = nextKey;
         category = next;
         group.dataset.category = next;
-        styleCategoryHeading(heading, next);
         group.querySelectorAll('.checklist-row').forEach(row=>row.dataset.category = next);
       } else if (!category) {
         if (name === original) examTitles.delete(id);
@@ -4421,7 +4427,7 @@ function ensureChecklistCategory(container, category) {
     const title = document.createElement('summary');
     title.textContent = category;
     attachHeadingReminder(title,container.id,category);
-    styleCategoryHeading(title, category);
+    styleCategoryHeading(title);
     const rows = document.createElement('div');
     rows.className = 'checklist-list';
     group.append(title, rows);
