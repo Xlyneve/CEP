@@ -159,6 +159,7 @@
   }
   function updateButton(button) {
       const active=pins.has(button.dataset.pinKey);button.classList.toggle('is-pinned',active);
+      button.closest('[data-home-pin-available]')?.toggleAttribute('data-home-pin-active',active);
       button.title=active?'Unpin from Home':'Pin to Home';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(active));
       const label=button.querySelector('.cep-home-pin-label');if(label&&label.textContent!==button.title)label.textContent=button.title;
       const indicator=button.closest('.cep-home-pin-tools')?._indicator;if(indicator)indicator.hidden=!active;
@@ -504,16 +505,9 @@
       clearTimeout(widget._scrollRestoreTimer);
       widget._scrollRestoreTimer=setTimeout(()=>{restoreScroll();restoring=false;delete widget._restoringScrollTop;},300);
       const cancelRestore=()=>{restoring=false;clearTimeout(widget._scrollRestoreTimer);delete widget._restoringScrollTop;};
-      const showScrollbar=()=>{
-        surface.classList.add('cep-home-pin-scroll-active');
-        clearTimeout(widget._scrollbarTimer);
-        widget._scrollbarTimer=setTimeout(()=>surface.classList.remove('cep-home-pin-scroll-active'),900);
-      };
       surface.addEventListener('wheel',cancelRestore,{passive:true});
       surface.addEventListener('pointerdown',cancelRestore,{passive:true});
-      surface.addEventListener('pointermove',showScrollbar,{passive:true});
       surface.addEventListener('scroll',()=>{
-        showScrollbar();
         if(restoring)return;
         widget._scrollTop=Math.max(0,Math.round(surface.scrollTop));
         clearTimeout(scrollSaveTimer);scrollSaveTimer=setTimeout(savePinScrollPositions,150);
