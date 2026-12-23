@@ -4283,9 +4283,9 @@ const noteCategories = ['Viral', 'Bacterial'];
 
 let headingHue = Math.random() * 360;
 
-function styleCategoryHeading(heading) {
-  const headingFills = new Set(Array.from(document.querySelectorAll('.note-category > summary'),
-    title => title.style.getPropertyValue('--category-fill')));
+function styleCategoryHeading(group, heading) {
+  const headingFills = new Set(Array.from(document.querySelectorAll('.note-category'),
+    item => item.style.getPropertyValue('--category-fill')));
   // Space successive hues apart and check the actual rounded RGB values.
   let fill;
   do {
@@ -4300,7 +4300,7 @@ function styleCategoryHeading(heading) {
     });
     fill = 'rgb(' + channels.join(', ') + ')';
   } while (headingFills.has(fill));
-  heading.style.setProperty('--category-fill', fill);
+  group.style.setProperty('--category-fill', fill);
   heading.style.setProperty('--category-ink', '#302044');
 }
 
@@ -4603,7 +4603,7 @@ function ensureChecklistCategory(container, category) {
     const title = document.createElement('summary');
     title.textContent = category;
     attachHeadingReminder(title,container.id,category);
-    styleCategoryHeading(title);
+    styleCategoryHeading(group, title);
     const rows = document.createElement('div');
     rows.className = 'checklist-list';
     group.append(title, rows);
@@ -8187,8 +8187,8 @@ summary > .finding-count {
 @media print { summary > .finding-count { display: none; } }
 .note-category {
   min-width: 0;
-  border: 1px solid #dedbd4;
-  border-radius: 9px;
+  border: 3px solid var(--category-fill, #eee5cf);
+  border-radius: 12px;
   background: white;
 }
 html.theme-rncnp .card .note-category > summary,
