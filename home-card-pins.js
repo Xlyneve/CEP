@@ -473,7 +473,18 @@
     freezePinTableLayout(card);
     applyPinZoom(widget);
     const surface=card.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form')||card;
-    if(pinnedTitle)pinnedTitle.style.setProperty('background',getComputedStyle(surface).background,'important');
+    if(pinnedTitle){
+      pinnedTitle.style.setProperty('background',getComputedStyle(surface).background,'important');
+      let topPadding=parseFloat(getComputedStyle(surface).paddingTop)||0;
+      surface.style.setProperty('padding-top','0','important');
+      const display=pinnedTitle.closest('.cep-source-note-display');
+      if(display&&surface.contains(display)){
+        topPadding+=parseFloat(getComputedStyle(display).paddingTop)||0;
+        display.style.setProperty('padding-top','0','important');
+      }
+      const titlePadding=parseFloat(getComputedStyle(pinnedTitle).paddingTop)||0;
+      pinnedTitle.style.setProperty('padding-top',`${titlePadding+topPadding}px`,'important');
+    }
     if(!widget._heightFitted){
       // Measure natural content height once, keeping later manual resizing intact.
       const nodes=[content,card,surface],styles=nodes.map(node=>node.getAttribute('style'));
