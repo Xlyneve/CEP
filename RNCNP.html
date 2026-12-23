@@ -3983,6 +3983,36 @@ undoChecklistButton.onclick = () => {
   }
 };
 
+// The same category may appear in multiple checklists. An empty category
+// identifies the outer examination section, regardless of its display title.
+function collectHeadingLayout() {
+  const layout = [];
+  for (const id of checklistIds) {
+    const container = getField(id);
+    if (!container) continue;
+    const exam = container.closest('details.exam-finding-group');
+    if (exam) layout.push({id, category: '', open: exam.open});
+    for (const group of container.querySelectorAll(':scope > details.note-category')) {
+      layout.push({id, category: group.dataset.category, open: group.open});
+    }
+  }
+  return layout;
+}
+
+function restoreHeadingLayout(layout) {
+  if (!Array.isArray(layout)) return;
+  for (const entry of layout) {
+    if (!checklistIds.includes(entry?.id) || typeof entry.category !== 'string' ||
+        typeof entry.open !== 'boolean') continue;
+    const container = getField(entry.id);
+    if (!container) continue;
+    const group = entry.category
+      ? findChecklistCategory(container, entry.category)
+      : container.closest('details.exam-finding-group');
+    if (group) group.open = entry.open;
+  }
+}
+
 function setChecklistExpansion(open) {
   for (const group of document.querySelectorAll('details.exam-finding-group, details.note-category')) {
     group.open = open;
@@ -5537,6 +5567,7 @@ function renderPatientLinks(links = []) {
 function collectPromptFields() {
   return {
     examTitles: Object.fromEntries(examTitles),
+    headingLayout: collectHeadingLayout(),
     headingReminders: [...headingReminders.values()],
     antibioticChecklist: antibioticChecklist.getDefinition(),
     startTime: getField('startTime')?.value.trim() || '',
@@ -5746,6 +5777,7 @@ function fillTemplatePrompts({keepCriteria = false} = {}) {
   setChecklistItems('safetyNetSecondaryList', template.prompts?.safetyNetSecondary);
   importPathwayNotes(template.prompts?.clinicalPathways);
   restoreHeadingReminders(template.prompts?.headingReminders, template.prompts?.examTitles);
+  restoreHeadingLayout(template.prompts?.headingLayout);
   renderPatientLinks(template.prompts?.patientLinks || []);
 
   [
@@ -6123,6 +6155,7 @@ async function signInUser() {
           saveAuthReturnDraft({
             templateId:activeTemplateId, audience:templateAudience, dirty:hasUnsavedTemplateEdits,
             examTitles: Object.fromEntries(examTitles),
+            headingLayout: collectHeadingLayout(),
             headingReminders: [...headingReminders.values()],
             checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
             patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
@@ -7357,6 +7390,7 @@ const ohcon = setupOhcon({
       return [[id,value]];
     })),
     examTitles: Object.fromEntries(examTitles),
+    headingLayout: collectHeadingLayout(),
     headingReminders: [...headingReminders.values()],
     checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
     patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition() || null,
@@ -7381,6 +7415,7 @@ const ohcon = setupOhcon({
       for (const id of checklistIds) setChecklistItems(id,draft.form.checklists[id] || []);
       importPathwayNotes(draft.form.clinicalPathways);
       restoreHeadingReminders(draft.form.headingReminders, draft.form.examTitles);
+      restoreHeadingLayout(draft.form.headingLayout);
       renderPatientLinks(draft.form.patientLinks || []);
       if(draft.form.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,draft.form.antibiotic,true);
       for (const [id,active] of [['prRegular',draft.form.regular],['prIrregular',draft.form.irregular]]) getField(id)?.classList.toggle('active',!!active);
@@ -7895,6 +7930,7 @@ if (authReturnDraft) {
   for (const id of checklistIds) if (Array.isArray(saved.checklists?.[id])) setChecklistItems(id,saved.checklists[id]);
   importPathwayNotes(saved.clinicalPathways);
   restoreHeadingReminders(saved.headingReminders, saved.examTitles);
+  restoreHeadingLayout(saved.headingLayout);
   if (Array.isArray(saved.patientLinks)) renderPatientLinks(saved.patientLinks);
   if (saved.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,saved.antibiotic,true);
   for (const [id,active] of [['prRegular',saved.regular],['prIrregular',saved.irregular]]) getField(id)?.classList.toggle('active',!!active);
