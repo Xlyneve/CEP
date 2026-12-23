@@ -202,7 +202,7 @@
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     if (target?.closest('input,textarea,select')) return;
     const editor = target?.closest('[contenteditable]');
-    if (!editor?.isContentEditable || editor.getAttribute('contenteditable') === 'plaintext-only') return;
+    if (!editor?.isContentEditable || editor.hasAttribute('data-plain-text-paste') || editor.getAttribute('contenteditable') === 'plaintext-only') return;
     const clipboard = event.clipboardData;
     if (!clipboard) return;
     const html = clipboard.getData('text/html');
