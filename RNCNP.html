@@ -2427,6 +2427,9 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
     <button class="glass-btn criteria-header-button" type="button" id="openCriteriaList" style="width:auto!important;min-width:88px!important;flex:0 0 auto!important;padding:0 12px!important" aria-haspopup="dialog" aria-label="Criteria" title="Criteria">Criteria<span class="criteria-header-badge" hidden aria-hidden="true"></span></button>
     <button class="glass-btn header-btn" type="button" id="editTemplateDescription" aria-label="Edit template description" title="Edit template description">📝</button>
     <button class="glass-btn header-btn" id="showConsults" type="button" aria-label="Saved consults" title="Saved consults" data-full="🗂️ Saved consults" data-mini="🗂️">🗂️</button>
+    <button type="button" id="undoChecklist" disabled>Undo checklist change</button>
+    <button type="button" id="collapseChecklists">Collapse all headings</button>
+    <button type="button" id="expandChecklists">Expand all headings</button>
     <button class="glass-btn header-btn" id="openNoteLibrary" type="button">My Library</button>
     <button class="glass-btn" id="fillTemplateBtn" style="display:none;">✨ Load</button>
     <button class="glass-btn" id="clearBtn">🧼 Clear</button>
@@ -3935,32 +3938,135 @@ function buildSplitChecklist(primary = [], secondary = []) {
     .join('\n');
 }
 
+// Keep one structural undo in memory. Reuse the original nodes so typed
+// text, selection flags, reminders, and event handlers survive a move.
+const undoChecklistButton = document.getElementById('undoChecklist');
+let undoChecklistAction = null;
+function clearChecklistUndo() {
+  undoChecklistAction = null;
+  undoChecklistButton.disabled = true;
+  undoChecklistButton.textContent = 'Undo checklist change';
+}
+
+function offerChecklistUndo(action, restore) {
+  undoChecklistButton.disabled = false;
+  undoChecklistButton.textContent = 'Undo ' + action;
+  undoChecklistAction = restore;
+}
+
+function rememberChecklist(container, action) {
+  const blocks = [container, ...container.querySelectorAll('.checklist-list')]
+    .map(list => [list, [...list.children]]);
+  const exam = container.closest('.exam-finding-group');
+  const expanded = [...container.querySelectorAll('.note-category'), exam]
+    .filter(Boolean).map(group => [group, group.open]);
+  offerChecklistUndo(action, () => {
+    hideRationalePreview();
+    for (const [list, children] of blocks) list.replaceChildren(...children);
+    for (const [group, open] of expanded) group.open = open;
+    for (const row of container.querySelectorAll('.checklist-row')) {
+      const group = row.closest('.note-category');
+      if (group) row.dataset.category = group.dataset.category;
+      else delete row.dataset.category;
+    }
+    refreshFindingCounts(container);
+    container.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
+    (exam || container).scrollIntoView({block:'nearest'});
+  });
+}
+undoChecklistButton.onclick = () => {
+  const restore = undoChecklistAction;
+  clearChecklistUndo();
+  if (restore) {
+    restore();
+    markTemplateDirty();
+  }
+};
+
+function setChecklistExpansion(open) {
+  for (const group of document.querySelectorAll('details.exam-finding-group, details.note-category')) {
+    group.open = open;
+  }
+}
+document.getElementById('expandChecklists').onclick = () => setChecklistExpansion(true);
+document.getElementById('collapseChecklists').onclick = () => setChecklistExpansion(false);
+
 function setupChecklistRowDrag(row) {
   row.draggable = true;
-
-  row.addEventListener('dragstart', () => {
-    row.classList.add('dragging');
-  });
-
-  row.addEventListener('dragend', () => {
-    row.classList.remove('dragging');
-  });
-
-  row.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    const list = row.parentElement;
-    const draggingRow = list.querySelector('.checklist-row.dragging');
-    if (!draggingRow || draggingRow === row) return;
-
-    const rect = row.getBoundingClientRect();
-    const offset = e.clientY - rect.top;
-
-    if (offset < rect.height / 2) {
-      list.insertBefore(draggingRow, row);
-    } else {
-      list.insertBefore(draggingRow, row.nextSibling);
+  row.addEventListener('dragstart', event => {
+    if (row.classList.contains('editing') || event.target !== row) {
+      event.preventDefault();
+      return;
     }
+    const container = row.closest('.editable-checklist');
+    const listeners = new AbortController();
+    const options = {signal:listeners.signal};
+    hideRationalePreview();
+    row.classList.add('dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-ohcon-row','move');
+    let marker;
+    function unmark() {
+      marker?.classList.remove('note-drop-before','note-drop-after');
+      marker = null;
+    }
+    function destination(e) {
+      if (e.target.closest('.editable-checklist') !== container) return;
+      const target = e.target.closest('.checklist-row,.finding-divider');
+      if (target === row) return;
+      if (target && target.parentElement.matches('.checklist-list')) {
+        const rect = target.getBoundingClientRect();
+        const after = e.clientY >= rect.top + rect.height / 2;
+        return {list:target.parentElement, before:after ? target.nextElementSibling : target, target, after};
+      }
+      const group = e.target.closest('.note-category');
+      if (group) return {list:group.lastElementChild, target:group.querySelector('summary'), after:true};
+      const general = e.target.closest('.checklist-list,.checklist-add-row');
+      if (general) return {list:container.querySelector(':scope > .checklist-list'), target:general, after:true};
+    }
+    container.addEventListener('dragover', e => {
+      e.preventDefault();
+      unmark();
+      const dest = destination(e);
+      e.dataTransfer.dropEffect = dest ? 'move' : 'none';
+      if (!dest) return;
+      marker = dest.target;
+      marker.classList.add(dest.after ? 'note-drop-after' : 'note-drop-before');
+    },options);
+    container.addEventListener('dragleave', e => {
+      if (!container.contains(e.relatedTarget)) unmark();
+    },options);
+    function finish() {
+      listeners.abort();
+      unmark();
+      row.classList.remove('dragging');
+    }
+    row.addEventListener('dragend',finish,options);
+    container.addEventListener('drop', e => {
+      e.preventDefault();
+      const dest = destination(e);
+      finish();
+      if (!dest) return;
+      const {list, before = null} = dest;
+      if (list === row.parentElement && (before === row || before === row.nextElementSibling)) return;
+      rememberChecklist(container,'note move');
+      const oldGroup = row.closest('.note-category');
+      const group = list.closest('.note-category');
+      list.insertBefore(row,before);
+      if (group) {
+        group.open = true;
+        row.dataset.category = group.dataset.category;
+      } else delete row.dataset.category;
+      removeEmptyCategory(oldGroup);
+      refreshFindingCounts(container);
+      autoGrowChecklistTextarea(row.querySelector('textarea'));
+      markTemplateDirty();
+    },options);
   });
+}
+
+function removeEmptyCategory(group) {
+  if (group && !group.querySelector('.checklist-row,.finding-divider')) group.remove();
 }
 
 // Keep rationale previews outside the scrolling cards and above floating tools.
@@ -4095,6 +4201,7 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
       if (!confirm('Remove “' + name + '” and move all its findings and dividers to General?' + reminder)) return;
       dialog.close();
       hideRationalePreview();
+      rememberChecklist(container,'heading removal');
       const inputs = rows.querySelectorAll('textarea');
       const focusTarget = rows.querySelector('textarea, button');
       for (const row of rows.children) delete row.dataset.category;
@@ -4312,6 +4419,7 @@ function attachHeadingReminder(heading, id, category = '') {
     hideRationalePreview();
     const old = headingReminders.get(key);
     openRationaleEditor(label,old?.text || '',old?.html || '',(text,html,name)=>{
+      const prior = {category, key, title: examTitles.get(id), recent: [...recentHeadings]};
       if (category && name !== category) {
         const container = getField(id);
         const next = noteCategories.find(item=>item.toLowerCase() === name.toLowerCase()) || name;
@@ -4333,6 +4441,20 @@ function attachHeadingReminder(heading, id, category = '') {
         if (name === original) examTitles.delete(id);
         else examTitles.set(id,name);
       }
+      offerChecklistUndo('heading edit', () => {
+        headingReminders.delete(key);
+        key = prior.key;
+        category = prior.category;
+        if (old) headingReminders.set(key,old);
+        if (category) {
+          const group = heading.parentElement;
+          group.dataset.category = category;
+          group.querySelectorAll('.checklist-row').forEach(row => row.dataset.category = category);
+          recentHeadings = prior.recent;
+        } else if (prior.title) examTitles.set(id, prior.title);
+        else examTitles.delete(id);
+        button.refreshReminder();
+      });
       if (text) headingReminders.set(key,{id,category,text,html});
       else headingReminders.delete(key);
       button.refreshReminder();
@@ -4401,6 +4523,7 @@ function attachCategoryDrag(group, title, container) {
     el.matches('.note-category,.finding-divider') || (el.matches('.checklist-list') && el.childElementCount));
   function place(before) {
     if (before === group || before === group.nextElementSibling) return;
+    rememberChecklist(container,'heading move');
     container.insertBefore(group,before);
     markTemplateDirty();
     grip.focus({preventScroll:true});
@@ -4506,7 +4629,7 @@ function moveChecklistNote(container, row, category) {
     const group = ensureChecklistCategory(container, category);
     group.lastElementChild.append(row);
   }
-  if (oldGroup && !oldGroup.querySelector('.checklist-row')) oldGroup.remove();
+  removeEmptyCategory(oldGroup);
   autoGrowChecklistTextarea(row.querySelector('textarea'));
 }
 
@@ -4588,6 +4711,12 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
       e.preventDefault();
       e.stopPropagation();
 
+      const previous = row.dataset.lineBreak;
+      offerChecklistUndo('line break change', () => {
+        lineBreakBtn.dataset.lineBreak = row.dataset.lineBreak = previous;
+        lineBreakBtn.classList.toggle('active', previous === 'true');
+      });
+      markTemplateDirty();
       const nextValue =
         lineBreakBtn.dataset.lineBreak === 'true'
           ? 'false'
@@ -4654,7 +4783,9 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   abnormalBtn.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
-    updateAbnormal(row.dataset.abnormal !== 'true');
+    const previous = row.dataset.abnormal === 'true';
+    offerChecklistUndo('abnormal marker change', () => updateAbnormal(previous));
+    updateAbnormal(!previous);
     markTemplateDirty();
     optionsMenu.hidden = true;
     autoGrowChecklistTextarea(input);
@@ -4669,6 +4800,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     action.onclick = event => {
       event.stopPropagation();
       optionsMenu.hidden = true;
+      rememberChecklist(container,'divider addition');
       row.after(addDivider(container,divider,false));
       markTemplateDirty();
     };
@@ -4696,6 +4828,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
         const custom = current !== 'General' && !noteCategories.includes(current);
         const name = choice === 'Other…' ? window.prompt('Category name', custom ? current : '') : choice;
         if (name?.trim() && resolveNoteCategory(container,name) !== current) {
+          rememberChecklist(container,'note move');
           moveChecklistNote(container,row,name);
           rememberHeading(row.dataset.category || 'General');
           refreshFindingCounts(container);
@@ -4742,7 +4875,10 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
       const previousRationale = row.dataset.rationale;
       const previousHtml = row.dataset.rationaleHtml;
       updateRationale(value, formatted);
-      if (row.dataset.rationale !== previousRationale || row.dataset.rationaleHtml !== previousHtml) markTemplateDirty();
+      if (row.dataset.rationale !== previousRationale || row.dataset.rationaleHtml !== previousHtml) {
+        offerChecklistUndo('rationale edit', () => updateRationale(previousRationale,previousHtml));
+        markTemplateDirty();
+      }
     }, note);
   };
   rationaleBtn.addEventListener('click', editRationale);
@@ -4820,6 +4956,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     const currentlySelected =
       row.dataset.selected === 'true';
 
+    offerChecklistUndo('note selection', () => setSelected(currentlySelected));
     setSelected(!currentlySelected);
   };
 
@@ -4892,7 +5029,17 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     );
   });
 
+  let beforeEditing;
+  input.addEventListener('focus', () => { beforeEditing = input.value; });
   const finishEditing = () => {
+    if (beforeEditing !== undefined && input.value !== beforeEditing) {
+      const previous = beforeEditing;
+      offerChecklistUndo('note edit', () => {
+        input.value = previous;
+        autoGrowChecklistTextarea(input);
+        refreshFindingCounts(container);
+      });
+    }
     input.readOnly = true;
     row.classList.remove('editing');
 
@@ -4926,9 +5073,10 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
 
     if (shouldDelete) {
       hideRationalePreview(rationaleIndicator);
+      rememberChecklist(container,'note deletion');
       const categoryGroup = row.closest('.note-category');
       row.remove();
-      if (categoryGroup && !categoryGroup.querySelector('.checklist-row')) categoryGroup.remove();
+      removeEmptyCategory(categoryGroup);
       refreshFindingCounts(container);
       markTemplateDirty();
       const group = container.closest('details.exam-finding-group');
@@ -4983,6 +5131,7 @@ function addDivider(container, divider, inGeneral) {
     const group = target.closest('.note-category');
     const edge = down ? target.nextElementSibling : target.previousElementSibling;
     const anchor = group && !edge ? group : target;
+    rememberChecklist(container,'divider move');
     if (down) anchor.after(bar);
     else anchor.before(bar);
     focus?.focus({preventScroll:true});
@@ -5017,7 +5166,7 @@ function addDivider(container, divider, inGeneral) {
 
   for (const [action, run] of [
     ['Move up',()=>move(false)], ['Move down',()=>move(true)],
-    ['Remove',()=>{bar.remove(); markTemplateDirty();}]
+    ['Remove',()=>{rememberChecklist(container,'divider removal'); bar.remove(); markTemplateDirty();}]
   ]) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -5034,6 +5183,7 @@ function addDivider(container, divider, inGeneral) {
 }
 
 function initEditableChecklist(id, seedItems = []) {
+  clearChecklistUndo();
   const container = getField(id);
   if (!container) return;
   if (rationalePreviewAnchor && container.contains(rationalePreviewAnchor)) hideRationalePreview();
@@ -5069,7 +5219,9 @@ function initEditableChecklist(id, seedItems = []) {
   const addFromInput = () => {
     const value = addInput?.value.trim() || '';
     if (!value) return;
+    rememberChecklist(container,'note addition');
     createChecklistRow(container, value, false);
+    markTemplateDirty();
     addInput.value = '';
     autoGrowChecklistTextarea(addInput);
     addInput.focus();
@@ -7399,6 +7551,7 @@ function setupNoteLibrary() {
       for (const divider of findingDividers) {
         body.append(button('Add ' + divider, () => {
           const container = getField(id);
+          rememberChecklist(container,'divider addition');
           addDivider(container,divider,!container.querySelector('.note-category'));
           markTemplateDirty();
           dialog.close();
@@ -7585,6 +7738,7 @@ function setupNoteLibrary() {
         let added = 0;
         g.items.forEach((item,index)=>{
           if (!picks[index].checked || !item.text.trim() || seen.has(normalize(item.text))) return;
+          if (!added) rememberChecklist(container,'library insertion');
           seen.add(normalize(item.text));
           createChecklistRow(container,item.text,false,!!item.lineBreak,item.rationale || '',
             !!item.abnormal,sanitizeRationaleHtml(item.rationaleHtml),item.category || '');
@@ -8125,6 +8279,9 @@ html.theme-rncnp .card .finding-divider .checklist-options-wrap > button {
   min-width: 0;
   margin: 0;
 }
+.editable-checklist .note-drop-before { box-shadow: inset 0 3px #72439a !important; }
+.editable-checklist .note-drop-after { box-shadow: inset 0 -3px #72439a !important; }
+#undoChecklist:disabled { opacity:.5; cursor:default; }
 .note-category.category-moving {opacity:.55}
 .category-moving .category-grip {cursor:grabbing!important}
 .editable-checklist > .category-drop-top {outline:0; border-top:3px solid #39758c!important}
