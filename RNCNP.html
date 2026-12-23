@@ -3598,11 +3598,13 @@ function formatRationaleHtml(text, formatted) {
   return sanitizeRationaleHtml(formatted) || escapeHtml(text).replace(/\r?\n/g, '<br>');
 }
 
+const findingDividers = ['AND', 'OR', 'AND/OR'];
+
 function splitPromptToItems(value) {
   if (Array.isArray(value)) {
     return value
       .map(v => {
-        if (v?.divider === 'AND' || v?.divider === 'OR') return {text:'',divider:v.divider,inGeneral:!!v.inGeneral, category:typeof v.category === "string" ? v.category : ""};
+        if (findingDividers.includes(v?.divider)) return {text:'',divider:v.divider,inGeneral:!!v.inGeneral, category:typeof v.category === "string" ? v.category : ""};
         if (typeof v === 'string') {
           return {
             text: v.trim(),
@@ -4587,7 +4589,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     note.focus();
   });
   optionsMenu.appendChild(abnormalBtn);
-  for (const divider of ['AND','OR']) {
+  for (const divider of findingDividers) {
     const action = document.createElement('button');
     action.type = 'button';
     action.className = 'checklist-menu-action';
@@ -7313,7 +7315,7 @@ function setupNoteLibrary() {
     target = id;
     screen('My Library',id ? path(id) : 'Reusable checklist groups');
     if (id && !single) {
-      for (const divider of ['AND','OR']) {
+      for (const divider of findingDividers) {
         body.append(button('Add ' + divider, () => {
           const container = getField(id);
           addDivider(container,divider,!container.querySelector('.note-category'));
@@ -7990,6 +7992,7 @@ html.theme-rncnp .card button.category-grip {
 .finding-divider {margin:6px 0; width:100%}
 .finding-divider[data-divider="AND"] { --divider-fill:#ffe85c; --divider-ink:#392659; --divider-line:#efb712; }
 .finding-divider[data-divider="OR"] { --divider-fill:#ff9bd6; --divider-ink:#392659; --divider-line:#f460b1; }
+.finding-divider[data-divider="AND/OR"] { --divider-fill:#b6f2dc; --divider-ink:#392659; --divider-line:#46b798; }
 .finding-divider::before,.finding-divider::after {
   content:""; flex:1; height:2px; background:var(--divider-line);
 }
