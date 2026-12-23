@@ -3619,7 +3619,10 @@ function splitPromptToItems(value) {
           lineBreak: !!v?.lineBreak,
           rationale: String(v?.rationale || ''),
           rationaleHtml: sanitizeRationaleHtml(v?.rationaleHtml),
-          abnormal: !!v?.abnormal
+          abnormal: !!v?.abnormal,
+          ...(typeof v?.consultEdit?.text === 'string' && {
+            consultEdit: {text:v.consultEdit.text, checked:!!v.consultEdit.checked}
+          })
         };
       })
       .filter(item => item.text || item.divider);
@@ -4690,7 +4693,7 @@ function importPathwayNotes(config) {
   for (const [key,id] of Object.entries(destinations)) {
     const source = config.groups[key];
     if (!source) continue;
-    const items = getChecklistItems(id);
+    const items = getChecklistItems(id, null, {includeConsultEdit:true});
     for (const category of noteCategories) {
       for (const item of splitPromptToItems(source[category])) items.push({...item,category});
       const draft = source[category + 'Draft'];
@@ -4703,12 +4706,15 @@ function importPathwayNotes(config) {
   }
 }
 
-function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false, rationaleHtml = '', category = '') {
+const consultChecklistEdits = new WeakMap();
+
+function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false, rationaleHtml = '', category = '', consultEdit = null) {
   const list = container.querySelector(':scope > .checklist-list');
   if (!list) return;
 
   const row = document.createElement('div');
   row.className = 'checklist-row';
+  if (consultEdit) consultChecklistEdits.set(row, consultEdit);
   row.dataset.selected = checked ? 'true' : 'false';
   row.dataset.lineBreak = lineBreak ? 'true' : 'false';
 
@@ -4949,14 +4955,22 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     if (row.classList.contains('editing')) return;
     event.preventDefault();
     event.stopPropagation();
+    if (note.contains(event.target) && !event.target.closest('button')) {
+      startEditing(true);
+      return;
+    }
     openOptionsMenu();
     rationaleBtn.focus();
   });
   note.addEventListener('dblclick', (event) => {
     if (row.classList.contains('editing') || event.target.closest('button, .checklist-options-menu')) return;
     event.preventDefault();
-    openOptionsMenu();
-    editBtn.focus();
+    if (beforeClickUndo && undoChecklistAction === clickUndo) {
+      undoChecklistAction = beforeClickUndo.action;
+      undoChecklistButton.disabled = !undoChecklistAction;
+      undoChecklistButton.textContent = beforeClickUndo.label;
+    }
+    startEditing(true);
   });
   row.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -5005,6 +5019,15 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     setSelected(!currentlySelected);
   };
 
+  let beforeClickUndo, clickUndo;
+  const selectWithClick = event => {
+    if (event.detail === 1) {
+      beforeClickUndo = {action:undoChecklistAction, label:undoChecklistButton.textContent};
+    }
+    toggleSelected();
+    clickUndo = undoChecklistAction;
+  };
+
   note.addEventListener('click', (e) => {
     if (
       e.target.closest(
@@ -5014,7 +5037,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
       return;
     }
 
-    toggleSelected();
+    selectWithClick(e);
   });
 
   note.addEventListener('keydown', (e) => {
@@ -5031,7 +5054,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   input.addEventListener('click', (e) => {
     if (input.readOnly) {
       e.preventDefault();
-      toggleSelected();
+      selectWithClick(e);
     }
 
     e.stopPropagation();
@@ -5061,51 +5084,58 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   editBtn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-
-    optionsMenu.hidden = true;
-
-    row.classList.add('editing');
-    input.readOnly = false;
-
-    input.focus();
-    input.setSelectionRange(
-      input.value.length,
-      input.value.length
-    );
+    startEditing();
   });
 
-  let beforeEditing;
-  input.addEventListener('focus', () => { beforeEditing = input.value; });
-  const finishEditing = () => {
-    if (beforeEditing !== undefined && input.value !== beforeEditing) {
-      const previous = beforeEditing;
+  let beforeEditing, quickEdit;
+  function startEditing(forConsult = false) {
+    if (!input.readOnly) return;
+    optionsMenu.hidden = true;
+    hideRationalePreview(rationaleIndicator);
+    beforeEditing = input.value;
+    quickEdit = forConsult;
+    row.classList.add('editing');
+    input.readOnly = false;
+    input.focus({preventScroll:true});
+    const placeholder = forConsult ? /\bXXX\b/i.exec(input.value) : null;
+    const start = placeholder?.index ?? input.value.length;
+    input.setSelectionRange(start, start + (placeholder?.[0].length || 0));
+  }
+
+  function finishEditing(accept) {
+    if (input.readOnly) return;
+    const previousText = beforeEditing;
+    const wasSelected = row.dataset.selected === 'true';
+    const previousConsultEdit = consultChecklistEdits.get(row);
+    const selectForConsult = accept && quickEdit && Boolean(input.value.trim());
+    if (!accept || (quickEdit && !selectForConsult)) input.value = previousText;
+    if (input.value !== previousText || (selectForConsult && !wasSelected)) {
+      if (selectForConsult && !previousConsultEdit) {
+        consultChecklistEdits.set(row, {text:previousText, checked:wasSelected});
+      }
       offerChecklistUndo('note edit', () => {
-        input.value = previous;
+        input.value = previousText;
+        if (previousConsultEdit) consultChecklistEdits.set(row, previousConsultEdit);
+        else consultChecklistEdits.delete(row);
         autoGrowChecklistTextarea(input);
-        refreshFindingCounts(container);
+        setSelected(wasSelected);
       });
+      markTemplateDirty();
     }
     input.readOnly = true;
     row.classList.remove('editing');
-
     autoGrowChecklistTextarea(input);
-  };
+    setSelected(selectForConsult || wasSelected);
+  }
 
-  input.addEventListener('blur', finishEditing);
+  input.addEventListener('blur', () => finishEditing(!quickEdit));
 
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      input.blur();
-    }
-
-    if (
-      e.key === 'Enter' &&
-      !e.shiftKey
-    ) {
-      e.preventDefault();
-      input.blur();
-    }
+    if (input.readOnly || e.isComposing || (e.key !== 'Escape' && (e.key !== 'Enter' || e.shiftKey))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finishEditing(e.key === 'Enter' || !quickEdit);
+    note.focus({preventScroll:true});
   });
 
   deleteBtn.addEventListener('click', (e) => {
@@ -5301,7 +5331,8 @@ function initEditableChecklist(id, seedItems = []) {
     item.rationale || '',
     !!item.abnormal,
     item.rationaleHtml || '',
-    item.category || ''
+    item.category || '',
+    item.consultEdit
   );
 });
   refreshFindingCounts(container);
@@ -5315,7 +5346,7 @@ function clearChecklist(id) {
   initEditableChecklist(id, []);
 }
 
-function getChecklistItems(id, singleRow = null) {
+function getChecklistItems(id, singleRow = null, {forTemplate = false, includeConsultEdit = false} = {}) {
   const container = getField(id);
   if (!container) return [];
 
@@ -5339,11 +5370,14 @@ function getChecklistItems(id, singleRow = null) {
       const isSelected =
         row.dataset.selected === 'true' ||
         row.classList.contains('selected');
+      const consultEdit = consultChecklistEdits.get(row);
+      const templateNote = forTemplate ? consultEdit : null;
 
       return {
-        text: input?.value.trim() || '',
+        text: (templateNote?.text ?? input?.value ?? '').trim(),
       ...(row.dataset.category ? {category:row.dataset.category} : {}),
-        checked: isSelected,
+        checked: templateNote?.checked ?? isSelected,
+        ...(includeConsultEdit && consultEdit ? {consultEdit} : {}),
         lineBreak: hasLineBreak,
         rationale: row.dataset.rationale || '',
         ...(row.dataset.rationaleHtml ? { rationaleHtml: row.dataset.rationaleHtml } : {}),
@@ -5580,6 +5614,7 @@ function renderPatientLinks(links = []) {
 }
 
 function collectPromptFields() {
+  const templateNotes = id => getChecklistItems(id, null, {forTemplate:true});
   return {
     examTitles: Object.fromEntries(examTitles),
     headingLayout: collectHeadingLayout(),
@@ -5619,27 +5654,27 @@ function collectPromptFields() {
     managementPlanFreeText: getField('managementPlanFreeText')?.value.trim() || '',
     prescribingPrivateNote: getPrivateNoteHtml('prescribingPrivateNote'),
 
-    hpc: getChecklistItems('hpcList'),
-    redFlagsPrimary: getChecklistItems('redFlagsPrimaryList'),
-    redFlagsSecondary: getChecklistItems('redFlagsSecondaryList'),
-    examGeneral: getChecklistItems('examGeneralList'),
-	examHeadNeck: getChecklistItems('examHeadNeckList'),
-	examEnt: getChecklistItems('examEntList'),
-	examOropharynx: getChecklistItems('examOropharynxList'),
-	examChest: getChecklistItems('examChestList'),
-	examAbdomen: getChecklistItems('examAbdomenList'),
-	examOther: getChecklistItems('examOtherList'),
-    investigationsPrimary: getChecklistItems('investigationsPrimaryList'),
-    investigationsSecondary: getChecklistItems('investigationsSecondaryList'),
-    assessment: getChecklistItems('assessmentList'),
-    managementPlanPrimary: getChecklistItems('managementPlanPrimaryList'),
-    managementPlanSecondary: getChecklistItems('managementPlanSecondaryList'),
-    followUpPrimary: getChecklistItems('followUpPrimaryList'),
-    followUpSecondary: getChecklistItems('followUpSecondaryList'),
-    advicePrimary: getChecklistItems('advicePrimaryList'),
-    adviceSecondary: getChecklistItems('adviceSecondaryList'),
-    safetyNetPrimary: getChecklistItems('safetyNetPrimaryList'),
-safetyNetSecondary: getChecklistItems('safetyNetSecondaryList'),
+    hpc: templateNotes('hpcList'),
+    redFlagsPrimary: templateNotes('redFlagsPrimaryList'),
+    redFlagsSecondary: templateNotes('redFlagsSecondaryList'),
+    examGeneral: templateNotes('examGeneralList'),
+	examHeadNeck: templateNotes('examHeadNeckList'),
+	examEnt: templateNotes('examEntList'),
+	examOropharynx: templateNotes('examOropharynxList'),
+	examChest: templateNotes('examChestList'),
+	examAbdomen: templateNotes('examAbdomenList'),
+	examOther: templateNotes('examOtherList'),
+    investigationsPrimary: templateNotes('investigationsPrimaryList'),
+    investigationsSecondary: templateNotes('investigationsSecondaryList'),
+    assessment: templateNotes('assessmentList'),
+    managementPlanPrimary: templateNotes('managementPlanPrimaryList'),
+    managementPlanSecondary: templateNotes('managementPlanSecondaryList'),
+    followUpPrimary: templateNotes('followUpPrimaryList'),
+    followUpSecondary: templateNotes('followUpSecondaryList'),
+    advicePrimary: templateNotes('advicePrimaryList'),
+    adviceSecondary: templateNotes('adviceSecondaryList'),
+    safetyNetPrimary: templateNotes('safetyNetPrimaryList'),
+safetyNetSecondary: templateNotes('safetyNetSecondaryList'),
 patientLinks: getPatientLinks()
   };
 }
@@ -6172,7 +6207,7 @@ async function signInUser() {
             examTitles: Object.fromEntries(examTitles),
             headingLayout: collectHeadingLayout(),
             headingReminders: [...headingReminders.values()],
-            checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
+            checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id, null, {includeConsultEdit:true})])),
             patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition(),
             regular:getField('prRegular')?.classList.contains('active'),
             irregular:getField('prIrregular')?.classList.contains('active')
@@ -7407,7 +7442,7 @@ const ohcon = setupOhcon({
     examTitles: Object.fromEntries(examTitles),
     headingLayout: collectHeadingLayout(),
     headingReminders: [...headingReminders.values()],
-    checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id)])),
+    checklists:Object.fromEntries(checklistIds.map(id=>[id,getChecklistItems(id, null, {includeConsultEdit:true})])),
     patientLinks:getPatientLinks(), antibiotic:antibioticChecklist.getDefinition() || null,
     regular:getField('prRegular')?.classList.contains('active') || false,
     irregular:getField('prIrregular')?.classList.contains('active') || false
