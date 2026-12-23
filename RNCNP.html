@@ -2833,15 +2833,9 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
   </div>
 
   <div class="section-fields">
-    <label>
-      Management plan - first line
-      <div class="editable-checklist" id="managementPlanPrimaryList" data-placeholder="Add management item..."></div>
-    </label>
+    <div class="editable-checklist management-plan-list" id="managementPlanPrimaryList" data-plan-label="Management plan – first line" data-placeholder="Add first-line item…"></div>
 
-    <label>
-      Management plan - next line
-      <div class="editable-checklist" id="managementPlanSecondaryList" data-placeholder="Add management item for new line..."></div>
-    </label>
+    <div class="editable-checklist management-plan-list" id="managementPlanSecondaryList" data-plan-label="Management plan – next line" data-placeholder="Add next-line item…"></div>
 
     <label>
       Additional management text
@@ -4268,12 +4262,13 @@ function rememberHeading(name, previous = '') {
   if (!['General',...noteCategories,'Other…'].includes(name)) recentHeadings.unshift(name);
   recentHeadings.length = Math.min(5,recentHeadings.length);
 }
-function availableHeadings(current) {
+function availableHeadings(current, container) {
+  const local = container.classList.contains('management-plan-list');
   const labels = new Map();
-  for (const name of [current,...recentHeadings,...Array.from(document.querySelectorAll('.note-category'),g=>g.dataset.category)]) {
+  for (const name of [current,...(local ? [] : recentHeadings),...Array.from((local ? container : document).querySelectorAll('.note-category'),g=>g.dataset.category)]) {
     if (!name || ['General',...noteCategories,'Other…'].includes(name)) continue;
     if (!labels.has(categoryKey(name))) labels.set(categoryKey(name),name);
-    if (labels.size === 5) break;
+    if (!local && labels.size === 5) break;
   }
   return [...labels.values()];
 }
@@ -4682,7 +4677,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   categories.setAttribute('aria-label','Note category');
   function updateCategoryButtons() {
     categories.replaceChildren();
-    for (const choice of ['General', ...noteCategories, ...availableHeadings(row.dataset.category), 'Other…']) {
+    for (const choice of ['General', ...noteCategories, ...availableHeadings(row.dataset.category, container), 'Other…']) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'checklist-menu-action';
@@ -5058,6 +5053,13 @@ function initEditableChecklist(id, seedItems = []) {
   `;
 
   const addInput = container.querySelector('.checklist-new-input');
+
+  if (container.dataset.planLabel) {
+    const label = document.createElement('label');
+    label.textContent = container.dataset.planLabel;
+    label.htmlFor = addInput.id = id + '-add';
+    addInput.before(label);
+  }
 
   const addFromInput = () => {
     const value = addInput?.value.trim() || '';
@@ -8095,6 +8097,23 @@ html.theme-rncnp .card .finding-divider .checklist-options-wrap > button {
   text-decoration:underline; text-underline-offset:3px;
 }
 @media print { .finding-divider .checklist-options-menu {display:none!important} }
+.card .management-plan-list > .checklist-add-row {
+  order: -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.card .management-plan-list > .checklist-add-row > label {
+  width: auto;
+  margin: 0;
+  font-weight: 700;
+}
+.card .management-plan-list > .checklist-add-row > textarea {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+}
 .note-category.category-moving {opacity:.55}
 .category-moving .category-grip {cursor:grabbing!important}
 .editable-checklist > .category-drop-top {outline:0; border-top:3px solid #39758c!important}
