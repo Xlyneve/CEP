@@ -4139,6 +4139,19 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
 
 const noteCategories = ['Viral', 'Bacterial'];
 
+function styleCategoryHeading(heading, category) {
+  const name = category.trim().toLowerCase();
+  const presets = new Map([
+    ['viral', '#ff93d1'], ['bacterial', '#ffe34f'],
+    ['allergic', '#80f2ba'], ['other', '#c7a5ff']
+  ]);
+  const custom = ['#ffab63', '#77eafa', '#ff958a', '#c4f769', '#a8baff', '#f6a8ff'];
+  let index = 0;
+  for (const char of name) index = (index * 31 + char.codePointAt(0)) % custom.length;
+  heading.style.setProperty('--category-fill', presets.get(name) || custom[index]);
+  heading.style.setProperty('--category-ink', '#302044');
+}
+
 function categoryTextColor(category) {
   const name = category.toLowerCase();
   switch (name) {
@@ -4255,7 +4268,7 @@ function attachHeadingReminder(heading, id, category = '') {
         key = nextKey;
         category = next;
         group.dataset.category = next;
-        heading.style.setProperty('--category-ink',categoryTextColor(next));
+        styleCategoryHeading(heading, next);
         group.querySelectorAll('.checklist-row').forEach(row=>row.dataset.category = next);
       } else if (!category) {
         if (name === original) examTitles.delete(id);
@@ -4408,7 +4421,7 @@ function ensureChecklistCategory(container, category) {
     const title = document.createElement('summary');
     title.textContent = category;
     attachHeadingReminder(title,container.id,category);
-    title.style.setProperty('--category-ink', categoryTextColor(category));
+    styleCategoryHeading(title, category);
     const rows = document.createElement('div');
     rows.className = 'checklist-list';
     group.append(title, rows);
@@ -7961,6 +7974,10 @@ html.theme-rncnp .card .note-category-actions button[data-choice]:not([data-choi
   font-weight: 700 !important;
 }
 html.theme-rncnp .card .note-category > summary {
+  background: var(--category-fill, #ffe34f) !important;
+  border: 2px solid currentColor !important;
+  border-radius: 9px;
+  box-shadow: 2px 3px 0 currentColor !important;
   font-family: "Courier New", Courier, monospace !important;
   font-weight: 900 !important;
   font-style: normal !important;
