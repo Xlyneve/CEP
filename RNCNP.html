@@ -4215,10 +4215,24 @@ function categoryTextColor(category) {
   return palette[index];
 }
 
+function cleanCategoryName(value) {
+  return value.normalize('NFC').replace(/[\u200B\u2060\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
+}
+
+function categoryKey(value) {
+  return cleanCategoryName(value).toLowerCase();
+}
+
+function findChecklistCategory(container, name) {
+  const key = categoryKey(name);
+  return [...container.querySelectorAll(':scope > .note-category')]
+    .find(group => categoryKey(group.dataset.category) === key);
+}
+
 function resolveNoteCategory(container, value) {
-  const name = value.trim().replace(/\s+/g, ' ');
-  const existing = [...container.querySelectorAll('.note-category')].map(group => group.dataset.category);
-  return ['General', ...noteCategories, ...existing].find(item => item.toLowerCase() === name.toLowerCase()) || name;
+  const name = cleanCategoryName(value);
+  return findChecklistCategory(container, name)?.dataset.category ||
+    ['General', ...noteCategories].find(item => categoryKey(item) === categoryKey(name)) || name;
 }
 
 function refreshFindingCounts(container) {
@@ -4245,7 +4259,7 @@ function refreshFindingCounts(container) {
 
 // A category name can recur in several checklists with different reminders.
 const headingReminders = new Map();
-const reminderKey = (id, category = '') => JSON.stringify([id, category.toLowerCase()]);
+const reminderKey = (id, category = '') => JSON.stringify([id, categoryKey(category)]);
 
 const examTitles = new Map();
 let recentHeadings = [];
@@ -4258,7 +4272,7 @@ function availableHeadings(current) {
   const labels = new Map();
   for (const name of [current,...recentHeadings,...Array.from(document.querySelectorAll('.note-category'),g=>g.dataset.category)]) {
     if (!name || ['General',...noteCategories,'Other…'].includes(name)) continue;
-    if (!labels.has(name.toLowerCase())) labels.set(name.toLowerCase(),name);
+    if (!labels.has(categoryKey(name))) labels.set(categoryKey(name),name);
     if (labels.size === 5) break;
   }
   return [...labels.values()];
@@ -4307,7 +4321,7 @@ function attachHeadingReminder(heading, id, category = '') {
         const group = heading.parentElement;
         const nextKey = reminderKey(id,next);
         if ([...container.querySelectorAll('.note-category')].some(other =>
-            other !== group && other.dataset.category.toLowerCase() === next.toLowerCase()) ||
+            other !== group && categoryKey(other.dataset.category) === categoryKey(next)) ||
             (key !== nextKey && headingReminders.has(nextKey))) {
           return 'This heading already exists in this checklist. Choose another name.';
         }
@@ -4460,7 +4474,7 @@ function attachCategoryDrag(group, title, container) {
 }
 
 function ensureChecklistCategory(container, category) {
-  let group = [...container.querySelectorAll('.note-category')].find(item => item.dataset.category === category);
+  let group = findChecklistCategory(container, category);
   if (!group) {
     group = document.createElement('details');
     group.className = 'note-category';
@@ -5065,8 +5079,8 @@ function initEditableChecklist(id, seedItems = []) {
   // Saved rows follow visual order, including the ungrouped block.
   const general = container.querySelector(':scope > .checklist-list');
   seedItems.forEach(item => {
-    if (item.divider && item.category) {
-      const group = ensureChecklistCategory(container,item.category);
+    if (item.divider && item.category && categoryKey(item.category) && categoryKey(item.category) !== 'general') {
+      const group = ensureChecklistCategory(container,resolveNoteCategory(container,item.category));
       group.lastElementChild.append(addDivider(container,item.divider,false));
       return;
     }
