@@ -110,8 +110,7 @@ export function chooseNoteTableHeader(editor) {
     <label><input type="checkbox" autofocus> Sticky first row</label>
     <div>
       <button type="button">Cancel</button>
-      ${table ? '<button value="apply">Apply to this table</button>' : ''}
-      <button value="insert">${table ? 'Insert new table' : 'Insert table'}</button>
+      ${table ? '<button value="apply">Apply to this table</button>' : '<button value="insert">Insert table</button>'}
     </div>
   </form>`;
   const checkbox = dialog.querySelector('input');

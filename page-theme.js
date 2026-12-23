@@ -1691,8 +1691,8 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const pages=new Set(['home.html','home-search-window.html','pn.html','clinicalnotes.html','chatgptx.html','info.html','explain.html','practicen.html','notes.html','recalls.html','ecg.html','urgent_care.html','face.html','hand.html','sha.html','abdo.html','spine.html','lf.html','forms.html']);
   if(!pages.has(path))return;
   const base=document.currentScript?.src||location.href;
-  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=13',base).href;document.head.append(css);
-  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=13',base).href;document.head.append(script);
+  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=14',base).href;document.head.append(css);
+  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=14',base).href;document.head.append(script);
 })();
 
 // Hide scrollbar chrome on pinned content while preserving scrolling.
