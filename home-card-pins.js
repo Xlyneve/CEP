@@ -473,6 +473,7 @@
     freezePinTableLayout(card);
     applyPinZoom(widget);
     const surface=card.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form')||card;
+    if(pinnedTitle)pinnedTitle.style.setProperty('background',getComputedStyle(surface).background,'important');
     if(!widget._heightFitted){
       // Measure natural content height once, keeping later manual resizing intact.
       const nodes=[content,card,surface],styles=nodes.map(node=>node.getAttribute('style'));
