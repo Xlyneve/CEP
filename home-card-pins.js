@@ -260,11 +260,23 @@
   const pinPageHeight=()=>Math.max(innerHeight,document.documentElement.scrollHeight,document.body?.scrollHeight||0);
   function saveLayout(key,widget,geometry=true) {
     if(!widget.isConnected||widget._mobileMounted)return;
-    const all=layout(),previous=all[device()+':'+key];all[device()+':'+key]={left:geometry||!previous?widget.offsetLeft:previous.left,top:geometry||!previous?widget.offsetTop:previous.top,width:geometry||!previous?widget.offsetWidth:previous.width,height:geometry||!previous?widget.offsetHeight:previous.height,zoom:widget._zoom||1,contentFit:widget._heightFitted?4:0};
+    const all=layout(),previous=all[device()+':'+key];all[device()+':'+key]={left:geometry||!previous?widget.offsetLeft:previous.left,top:geometry||!previous?widget.offsetTop:previous.top,width:geometry||!previous?widget.offsetWidth:previous.width,height:geometry||!previous?widget.offsetHeight:previous.height,zoom:widget._zoom||1,contentFit:widget._heightFitted?4:0,scrollTop:widget._scrollTop??previous?.scrollTop??0};
     const next=all[device()+':'+key];
     const anchor=window.CEPHomeWidgetLayout;
     if(anchor)next.homeAnchor=(!geometry&&previous?.homeAnchor)||anchor.capture({left:widget.offsetLeft,top:widget.offsetTop,width:widget.offsetWidth});
     try{localStorage.setItem(layoutKey,JSON.stringify(all));}catch{}
+  }
+  let scrollSaveTimer;
+  function savePinScrollPositions(){
+    clearTimeout(scrollSaveTimer);
+    if(!home)return;
+    const all=layout();let changed=false;
+    for(const [key,widget] of widgets){
+      if(widget._scrollTop===undefined)continue;
+      const saved=all[device()+':'+key];if(!saved||saved.scrollTop===widget._scrollTop)continue;
+      saved.scrollTop=widget._scrollTop;changed=true;
+    }
+    if(changed)try{localStorage.setItem(layoutKey,JSON.stringify(all));}catch{}
   }
   function place(widget, saved, index) {
     widget._heightFitted=saved?.contentFit===4;
@@ -408,7 +420,11 @@
     });
   }
   function paint(widget,pin) {
-    const content=widget.querySelector('.cep-home-pin-content');content.replaceChildren();
+    const content=widget.querySelector('.cep-home-pin-content');
+    const previousSurface=content.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form');
+    const scrollTop=previousSurface?.scrollTop??widget._scrollTop??layout()[device()+':'+pin.key]?.scrollTop??0;
+    widget._scrollTop=scrollTop;
+    content.replaceChildren();
     const card=document.createElement('div');card.className='cep-home-pin-card';
     const entry={...pin.entry,richHtml:withoutPreviewTools(pin.entry.richHtml),record:{...pin.entry.record,data:{...pin.entry.record?.data}}};
     for(const field of ['note','content','text'])if(!(field==='text'&&entry.file.toLowerCase()==='notes.html'))entry.record.data[field]=withoutPreviewTools(entry.record.data[field]);
@@ -424,6 +440,7 @@
     applySourceAppearance(card,entry,pin.key);
     const pinnedTitle=card.querySelector('.cep-source-title,.cep-source-note-title,.universal-search-native-title,.note-title,.cep-source-view > strong');
     if(pinnedTitle){
+      pinnedTitle.classList.add('cep-home-pin-sticky-title');
       pinnedTitle.style.setProperty('text-align','center','important');
       pinnedTitle.style.setProperty('display','block','important');
       pinnedTitle.style.setProperty('width','100%','important');
@@ -464,6 +481,13 @@
       widget._heightFitted=true;saveLayout(pin.key,widget);
     }
     updatePinOverflow(widget);
+    if(surface!==card){
+      surface.scrollTop=scrollTop;
+      surface.addEventListener('scroll',()=>{
+        widget._scrollTop=Math.max(0,Math.round(surface.scrollTop));
+        clearTimeout(scrollSaveTimer);scrollSaveTimer=setTimeout(savePinScrollPositions,150);
+      },{passive:true});
+    }
     widget.style.setProperty('--cep-pin-ink',getComputedStyle(surface).color);
   }
   let mobilePanel,mobileBody;
@@ -611,7 +635,7 @@
   window.addEventListener('cep-theme-css-ready',()=>{if(home){for(const widget of widgets.values())widget._entry=null;queueRender();}});
   window.addEventListener('cep-search-cache-invalidated',()=>{if(home)void watchSources();});
   window.addEventListener('resize',()=>{syncMobilePins();let i=0;for(const [key,widget]of widgets){place(widget,layout()[device()+':'+key],i++);applyPinZoom(widget);}},{passive:true});
-  window.addEventListener('pagehide',()=>{homeActive=false;++lifecycle;homeUnsubscribe?.();homeUnsubscribe=null;for(const watch of sourceWatches.values())watch.stop();for(const stop of authWatches.values())stop();sourceWatches.clear();authWatches.clear();});
+  window.addEventListener('pagehide',()=>{savePinScrollPositions();homeActive=false;++lifecycle;homeUnsubscribe?.();homeUnsubscribe=null;for(const watch of sourceWatches.values())watch.stop();for(const stop of authWatches.values())stop();sourceWatches.clear();authWatches.clear();});
   window.addEventListener('pageshow',event=>{if(home&&event.persisted)void startHome();});
   window.CEPHomeCardPins={pin,unpin,has:key=>pins.has(key)};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
