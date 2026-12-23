@@ -99,18 +99,30 @@ export function chooseNoteTableHeader(editor) {
   const currentRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
   const range = currentRange && editor.contains(currentRange.commonAncestorContainer)
     ? currentRange.cloneRange() : null;
+  const anchor = range?.commonAncestorContainer;
+  const container = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
+  const currentTable = container?.closest('table');
+  const table = editor.contains(currentTable) ? currentTable : null;
   const dialog = document.createElement('dialog');
   dialog.className = 'cep-note-table-dialog';
-  dialog.setAttribute('aria-label', 'Insert table');
+  dialog.setAttribute('aria-label', table ? 'Table settings' : 'Insert table');
   dialog.innerHTML = `<form method="dialog">
     <label><input type="checkbox" autofocus> Sticky first row</label>
-    <div><button value="cancel">Cancel</button><button value="insert">Insert table</button></div>
+    <div>
+      <button type="button">Cancel</button>
+      ${table ? '<button value="apply">Apply to this table</button>' : ''}
+      <button value="insert">${table ? 'Insert new table' : 'Insert table'}</button>
+    </div>
   </form>`;
+  const checkbox = dialog.querySelector('input');
+  const stickyClass = 'cep-note-table-sticky';
+  checkbox.checked = table?.classList.contains(stickyClass) ?? false;
+  dialog.querySelector('button[type="button"]').onclick = () => dialog.close();
   document.body.append(dialog);
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
-      const sticky = dialog.querySelector('input').checked;
-      const insert = dialog.returnValue === 'insert' && editor.isConnected && editor.isContentEditable;
+      const action = dialog.returnValue;
+      const canEdit = editor.isConnected && editor.isContentEditable;
       dialog.remove();
       if (editor.isConnected) {
         editor.focus({preventScroll:true});
@@ -119,7 +131,11 @@ export function chooseNoteTableHeader(editor) {
           selection.addRange(range);
         }
       }
-      resolve(insert ? sticky : null);
+      if (canEdit && action === 'apply' && editor.contains(table) && table.classList.contains(stickyClass) !== checkbox.checked) {
+        table.classList.toggle(stickyClass, checkbox.checked);
+        editor.dispatchEvent(new InputEvent('input', {bubbles:true}));
+      }
+      resolve(canEdit && action === 'insert' ? checkbox.checked : null);
     }, {once:true});
     dialog.showModal();
   });
@@ -198,12 +214,13 @@ style.textContent=`
  html:root:root:root:root:root:root:root body .cep-note-table-host { min-width:0 !important; max-width:100% !important; overflow-x:auto !important; box-sizing:border-box !important; }
  html:root:root:root:root:root:root:root body .cep-note-table-host table { overflow:visible !important; }
  html:root:root:root:root:root:root:root body .cep-note-table-host table :is(td,th) { white-space:normal !important; overflow-wrap:anywhere !important; word-break:normal !important; }
- html body table.cep-note-table-sticky > tbody:first-of-type > tr:first-child > :is(th,td) {
+ html body table.cep-note-table-sticky > thead > tr:first-child > :is(th,td),
+ html body table.cep-note-table-sticky:not(:has(> thead > tr)) > tbody:first-of-type > tr:first-child > :is(th,td) {
    position:sticky!important; top:var(--cep-sticky-table-top,0px)!important; z-index:2;
  }
  .cep-note-table-dialog { color:var(--theme-ink,#39353a); background:var(--clinical-panel,#fff); border:1px solid var(--clinical-edge,#aaa); border-radius:12px; padding:16px; }
  .cep-note-table-dialog label, .cep-note-table-dialog form > div { display:flex; align-items:center; gap:8px; }
- .cep-note-table-dialog form > div { justify-content:flex-end; margin-top:16px; }
+ .cep-note-table-dialog form > div { flex-wrap:wrap; justify-content:flex-end; margin-top:16px; }
  .cep-note-table-dialog::backdrop { background:#0005; }
 `;
 document.head.append(style);
