@@ -1691,8 +1691,8 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const pages=new Set(['home.html','home-search-window.html','pn.html','clinicalnotes.html','chatgptx.html','info.html','explain.html','practicen.html','notes.html','recalls.html','ecg.html','urgent_care.html','face.html','hand.html','sha.html','abdo.html','spine.html','lf.html','forms.html']);
   if(!pages.has(path))return;
   const base=document.currentScript?.src||location.href;
-  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=11-card-title',base).href;document.head.append(css);
-  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=card-title-flush-top',base).href;document.head.append(script);
+  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=12-auto-scrollbar',base).href;document.head.append(css);
+  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=auto-scrollbar',base).href;document.head.append(script);
 })();
 
 // Keep mobile writing fields above Safari's focus-zoom threshold.

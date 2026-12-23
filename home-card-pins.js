@@ -504,9 +504,16 @@
       clearTimeout(widget._scrollRestoreTimer);
       widget._scrollRestoreTimer=setTimeout(()=>{restoreScroll();restoring=false;delete widget._restoringScrollTop;},300);
       const cancelRestore=()=>{restoring=false;clearTimeout(widget._scrollRestoreTimer);delete widget._restoringScrollTop;};
+      const showScrollbar=()=>{
+        surface.classList.add('cep-home-pin-scroll-active');
+        clearTimeout(widget._scrollbarTimer);
+        widget._scrollbarTimer=setTimeout(()=>surface.classList.remove('cep-home-pin-scroll-active'),900);
+      };
       surface.addEventListener('wheel',cancelRestore,{passive:true});
       surface.addEventListener('pointerdown',cancelRestore,{passive:true});
+      surface.addEventListener('pointermove',showScrollbar,{passive:true});
       surface.addEventListener('scroll',()=>{
+        showScrollbar();
         if(restoring)return;
         widget._scrollTop=Math.max(0,Math.round(surface.scrollTop));
         clearTimeout(scrollSaveTimer);scrollSaveTimer=setTimeout(savePinScrollPositions,150);
