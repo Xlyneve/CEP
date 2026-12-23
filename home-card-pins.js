@@ -441,7 +441,7 @@
     window.applySourceSearchSkin(card,entry);
     applySourceAppearance(card,entry,pin.key);
     const embeddedTitle=card.querySelector('.cep-source-note-display > :first-child');
-    const pinnedTitle=card.querySelector('.cep-source-title,.cep-source-note-title,.universal-search-native-title,.note-title,.cep-source-view > strong')||
+    const pinnedTitle=card.querySelector('.cep-source-title,.cep-source-note-title,.universal-search-native-title,.note-title,.cep-chat-note-title,.cep-source-view > strong')||
       (embeddedTitle?.matches('b,strong')&&embeddedTitle.textContent.trim()===entry.title?embeddedTitle:null);
     if(pinnedTitle){
       pinnedTitle.classList.add('cep-home-pin-sticky-title');
