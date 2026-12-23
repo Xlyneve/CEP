@@ -1,0 +1,41 @@
+name: Dependency security audit
+
+on:
+  push:
+    paths:
+      - .github/workflows/dependency-security-audit.yml
+      - functions/package.json
+      - functions/package-lock.json
+      - functions/npres-bridge/package.json
+      - functions/npres-bridge/package-lock.json
+  pull_request:
+    paths:
+      - .github/workflows/dependency-security-audit.yml
+      - functions/package.json
+      - functions/package-lock.json
+      - functions/npres-bridge/package.json
+      - functions/npres-bridge/package-lock.json
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        directory:
+          - functions
+          - functions/npres-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check production dependencies
+        working-directory: ${{ matrix.directory }}
+        run: npm audit --omit=dev --audit-level=moderate
