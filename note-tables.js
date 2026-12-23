@@ -76,6 +76,55 @@ export function resizeNoteTableColumn(table,index,width) {
   const widths=[...state.widths]; widths[index]=Math.max(MIN_WIDTH,width); normalizeNoteTable(table,widths);
 }
 function emptyCell(tag) { const cell=document.createElement(tag); cell.innerHTML='<br>'; return cell; }
+
+export function createNoteTable(rows, columns, {stickyHeader = false, header = stickyHeader, makeCell = emptyCell} = {}) {
+  const table = document.createElement('table');
+  table.classList.toggle('cep-note-table-sticky', stickyHeader);
+  const body = table.createTBody();
+  for (let index = 0; index < rows; index++) {
+    const row = body.insertRow();
+    const tag = index === 0 && header ? 'th' : 'td';
+    for (let column = 0; column < columns; column++) {
+      const cell = makeCell(tag);
+      if (tag === 'th') cell.scope = 'col';
+      row.append(cell);
+    }
+  }
+  return table;
+}
+
+export function chooseNoteTableHeader(editor) {
+  if (!editor?.isContentEditable) return Promise.resolve(null);
+  const selection = window.getSelection();
+  const currentRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  const range = currentRange && editor.contains(currentRange.commonAncestorContainer)
+    ? currentRange.cloneRange() : null;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'cep-note-table-dialog';
+  dialog.setAttribute('aria-label', 'Insert table');
+  dialog.innerHTML = `<form method="dialog">
+    <label><input type="checkbox" autofocus> Sticky first row</label>
+    <div><button value="cancel">Cancel</button><button value="insert">Insert table</button></div>
+  </form>`;
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const sticky = dialog.querySelector('input').checked;
+      const insert = dialog.returnValue === 'insert' && editor.isConnected && editor.isContentEditable;
+      dialog.remove();
+      if (editor.isConnected) {
+        editor.focus({preventScroll:true});
+        if (range && editor.contains(range.commonAncestorContainer)) {
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+      }
+      resolve(insert ? sticky : null);
+    }, {once:true});
+    dialog.showModal();
+  });
+}
+
 function focusCell(cell) {
   if (!cell?.isContentEditable) return;
   const target=cell.querySelector('[contenteditable="true"]') || cell;
@@ -149,6 +198,13 @@ style.textContent=`
  html:root:root:root:root:root:root:root body .cep-note-table-host { min-width:0 !important; max-width:100% !important; overflow-x:auto !important; box-sizing:border-box !important; }
  html:root:root:root:root:root:root:root body .cep-note-table-host table { overflow:visible !important; }
  html:root:root:root:root:root:root:root body .cep-note-table-host table :is(td,th) { white-space:normal !important; overflow-wrap:anywhere !important; word-break:normal !important; }
+ html body table.cep-note-table-sticky > tbody:first-of-type > tr:first-child > :is(th,td) {
+   position:sticky!important; top:var(--cep-sticky-table-top,0px)!important; z-index:2;
+ }
+ .cep-note-table-dialog { color:var(--theme-ink,#39353a); background:var(--clinical-panel,#fff); border:1px solid var(--clinical-edge,#aaa); border-radius:12px; padding:16px; }
+ .cep-note-table-dialog label, .cep-note-table-dialog form > div { display:flex; align-items:center; gap:8px; }
+ .cep-note-table-dialog form > div { justify-content:flex-end; margin-top:16px; }
+ .cep-note-table-dialog::backdrop { background:#0005; }
 `;
 document.head.append(style);
 function scan(root) {

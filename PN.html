@@ -1203,7 +1203,7 @@ html:root body .pn-save-notice { position:fixed; bottom:24px; left:50%; transfor
 
 <script src="note-popup.js?v=20261019-pagination"></script>
 <script type="module">
-import { addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
+import { chooseNoteTableHeader, createNoteTable, addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
 import { onCardSnapshot } from "./card-pagination-firestore.js?v=20261216";
 import { debounceSearch } from "./search-scheduler.js";
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -1452,24 +1452,11 @@ function resizeImage(file, maxWidth = 900, quality = 0.75) {
   });
 }
 
-function insertTableInEditor(editor, rows = 2, cols = 2) {
-  editor.focus();
-
-  let tableHtml = `<table><tbody>`;
-
-  for (let r = 0; r < rows; r++) {
-    tableHtml += `<tr>`;
-
-    for (let c = 0; c < cols; c++) {
-      tableHtml += `<td><br></td>`;
-    }
-
-    tableHtml += `</tr>`;
-  }
-
-  tableHtml += `</tbody></table><br>`;
-
-  document.execCommand('insertHTML', false, tableHtml);
+async function insertTableInEditor(editor, rows = 2, cols = 2) {
+  const stickyHeader = await chooseNoteTableHeader(editor);
+  if (stickyHeader === null) return;
+  const table = createNoteTable(rows, cols, {stickyHeader});
+  document.execCommand('insertHTML', false, table.outerHTML + '<br>');
 }
 
 function getCurrentTableCell(editor) {

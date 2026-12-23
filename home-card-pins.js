@@ -421,6 +421,7 @@
     });
   }
   function paint(widget,pin) {
+    widget._stickyTitleResize?.disconnect();
     const content=widget.querySelector('.cep-home-pin-content');
     const previousSurface=content.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form');
     const scrollTop=widget._restoringScrollTop??previousSurface?.scrollTop??widget._scrollTop??layout()[device()+':'+pin.key]?.scrollTop??0;
@@ -485,6 +486,12 @@
       }
       const titlePadding=parseFloat(getComputedStyle(pinnedTitle).paddingTop)||0;
       pinnedTitle.style.setProperty('padding-top',`${titlePadding+topPadding}px`,'important');
+      if(card.querySelector('table.cep-note-table-sticky')){
+        const updateTitleHeight=()=>card.style.setProperty('--cep-pin-title-height',`${pinnedTitle.offsetHeight}px`);
+        updateTitleHeight();
+        widget._stickyTitleResize=new ResizeObserver(updateTitleHeight);
+        widget._stickyTitleResize.observe(pinnedTitle,{box:'border-box'});
+      }
     }
     if(!widget._heightFitted){
       // Measure natural content height once, keeping later manual resizing intact.
@@ -585,7 +592,7 @@
   }
   function render() {
     renderQueued=false;if(!home||!canRender())return;
-    for(const [key,widget]of widgets)if(!pins.has(key)){widget._resize?.disconnect();widget.remove();widgets.delete(key);}
+    for(const [key,widget]of widgets)if(!pins.has(key)){widget._resize?.disconnect();widget._stickyTitleResize?.disconnect();widget.remove();widgets.delete(key);}
     const ordered=[...pins.values()].sort((a,b)=>a.pinnedAt-b.pinnedAt);
     ordered.forEach((pin,index)=>{
       let widget=widgets.get(pin.key);

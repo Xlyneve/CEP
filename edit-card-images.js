@@ -1,5 +1,5 @@
 import { openNoteImageZoom, openNoteTableZoom } from './note-media-viewer.js?v=1';
-import { normalizeNoteTable, noteTableColumn, resizeNoteTableColumn, addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
+import { chooseNoteTableHeader, createNoteTable, normalizeNoteTable, noteTableColumn, resizeNoteTableColumn, addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
 import { getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { uploadReferenceImage } from "./image-storage.js?v=20260826-2";
 
@@ -373,9 +373,15 @@ function currentCell(editor) {
   return node?.closest?.('td,th') || null;
 }
 
-function insertTable(editor) {
+async function insertTable(editor) {
   restoreEditorRange(editor);
-  document.execCommand('insertHTML', false, '<table class="cep-note-table" style="width:auto;max-width:100%;border-collapse:collapse;border:1px solid #e5dfcc;background:#ecebeb"><tbody><tr><td style="width:1cm;padding:6px;border:1px solid #e5dfcc;background:#ecebeb"><br></td><td style="width:1cm;padding:6px;border:1px solid #e5dfcc;background:#ecebeb"><br></td></tr><tr><td style="width:1cm;padding:6px;border:1px solid #e5dfcc;background:#f2edf4"><br></td><td style="width:1cm;padding:6px;border:1px solid #e5dfcc;background:#f2edf4"><br></td></tr></tbody></table><br>');
+  const stickyHeader = await chooseNoteTableHeader(editor);
+  if (stickyHeader === null) return;
+  const table = createNoteTable(2, 2, {stickyHeader});
+  table.classList.add('cep-note-table');
+  table.style.cssText = 'width:auto;max-width:100%;border-collapse:collapse;border:1px solid #e5dfcc;background:#ecebeb';
+  for (const cell of table.querySelectorAll('th,td')) cell.style.cssText = 'width:1cm;padding:6px;border:1px solid #e5dfcc';
+  document.execCommand('insertHTML', false, table.outerHTML + '<br>');
   styleTables(editor);
   notifyEditorChanged(editor, 'insertFromPaste');
 }
