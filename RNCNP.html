@@ -9,7 +9,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
   <script src="auth-guard.js?v=20260823-8"></script>
-  <script src="security.js"></script>
+  <script src="security.js?v=ohcon-plain-paste"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Consultation Templates</title>
@@ -4055,7 +4055,7 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
       <h2 id="rationaleEditorTitle">Note rationale</h2>
       <p class="rationale-note-preview"></p>
       <p id="rationaleEditorLabel">Why did you add this note?</p>
-      <div id="rationaleEditorText" class="rationale-editor-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rationaleEditorLabel" aria-describedby="rationaleEditorHint" aria-keyshortcuts="Control+B Control+U Control+H Meta+B Meta+U Meta+H" data-placeholder="Write your reasoning here…"></div>
+      <div id="rationaleEditorText" data-plain-text-paste class="rationale-editor-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rationaleEditorLabel" aria-describedby="rationaleEditorHint" aria-keyshortcuts="Control+B Control+U Control+H Meta+B Meta+U Meta+H" data-placeholder="Write your reasoning here…"></div>
       <p class="rationale-editor-hint" id="rationaleEditorHint">Ctrl+B bold · Ctrl+U underline · Ctrl+H highlight. Clear the text and save to remove the rationale.</p>
       <div class="dose-modal-actions">
         <button type="button" class="rationale-cancel">Cancel</button>
@@ -4127,6 +4127,7 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
     } else document.execCommand(command, false, null);
   });
   const insertPlainText = (event, transfer) => {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     document.execCommand('insertText', false, transfer?.getData('text/plain') || '');
   };
@@ -4147,10 +4148,20 @@ function openRationaleEditor(noteText, value, formatted, onSave, returnFocus, re
     dialog.close();
   });
   dialog.querySelector('.rationale-cancel').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', (event) => {
+  const onBackdrop = event => {
     const bounds = dialog.getBoundingClientRect();
-    if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right ||
-        event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
+    return event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom);
+  };
+  let backdropPress = false;
+  dialog.addEventListener('pointerdown', event => {
+    backdropPress = event.button === 0 && onBackdrop(event);
+  }, true);
+  dialog.addEventListener('pointercancel', () => { backdropPress = false; });
+  dialog.addEventListener('click', event => {
+    const dismiss = backdropPress && onBackdrop(event);
+    backdropPress = false;
+    if (dismiss) dialog.close();
   });
   dialog.addEventListener('close', () => {
     dialog.remove();
