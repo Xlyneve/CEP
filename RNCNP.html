@@ -4432,6 +4432,30 @@ function ensureChecklistCategory(container, category) {
     rows.className = 'checklist-list';
     group.append(title, rows);
     attachCategoryDrag(group,title,container);
+    const removeHeading = document.createElement('button');
+    removeHeading.type = 'button';
+    removeHeading.className = 'remove-category-heading';
+    removeHeading.textContent = 'Remove heading';
+    removeHeading.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const general = container.querySelector(':scope > .checklist-list');
+      if (!general) return;
+      const name = group.dataset.category;
+      const reminder = headingReminders.has(reminderKey(container.id, name))
+        ? ' The reminder stays saved under this heading name.' : '';
+      if (!confirm('Remove “' + name + '” and move all its findings and dividers to General?' + reminder)) return;
+      hideRationalePreview();
+      const inputs = rows.querySelectorAll('textarea');
+      const focusTarget = rows.querySelector('textarea, button');
+      for (const row of rows.children) delete row.dataset.category;
+      general.append(...rows.children);
+      group.remove();
+      inputs.forEach(autoGrowChecklistTextarea);
+      markTemplateDirty();
+      focusTarget?.focus();
+    };
+    title.append(removeHeading);
     container.insertBefore(group, container.querySelector('.checklist-add-row'));
     group.ontoggle = () => {
       if (group.open) rows.querySelectorAll('textarea').forEach(autoGrowChecklistTextarea);
@@ -8001,6 +8025,12 @@ html.theme-rncnp .card .note-category > summary > * {
   font-weight: bold;
   color: #303030;
   cursor: pointer;
+}
+html.theme-rncnp .card button.remove-category-heading {
+  display:inline-block!important; width:auto!important; min-height:30px!important;
+  margin:2px 6px!important; padding:3px 8px!important; vertical-align:middle;
+  background:#fff!important; color:#302044!important; border:1px solid currentColor!important;
+  border-radius:8px!important; font:700 12px/1.25 sans-serif!important; cursor:pointer;
 }
 html.theme-rncnp .card button.category-grip {
   float:right; display:inline-flex!important; align-items:center; justify-content:center;
