@@ -5045,6 +5045,7 @@ function initEditableChecklist(id, seedItems = []) {
 
   const placeholder = container.dataset.placeholder || 'Add item...';
 
+  const planLibraryButton = container.querySelector(':scope > .checklist-add-row > .lib-trigger');
   container.innerHTML = `
     <div class="checklist-list"></div>
     <div class="checklist-add-row">
@@ -5059,6 +5060,7 @@ function initEditableChecklist(id, seedItems = []) {
     label.textContent = container.dataset.planLabel;
     label.htmlFor = addInput.id = id + '-add';
     addInput.before(label);
+    if (planLibraryButton) addInput.after(planLibraryButton);
   }
 
   const addFromInput = () => {
@@ -7605,7 +7607,9 @@ function setupNoteLibrary() {
     const trigger = button('⋯',()=>start(id),'lib-trigger');
     trigger.setAttribute('aria-label','My Library · '+path(id));
     trigger.title = 'Save or insert from My Library';
-    if (heading) heading.prepend(trigger);
+    if (container.dataset.planLabel) {
+      container.querySelector(':scope > .checklist-add-row').append(trigger);
+    } else if (heading) heading.prepend(trigger);
     else {
       const label = container.parentElement;
       const title = el('span',label.firstChild.textContent.trim(),'lib-heading');
@@ -8103,6 +8107,10 @@ html.theme-rncnp .card .finding-divider .checklist-options-wrap > button {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
+}
+.card .management-plan-list > .checklist-add-row > .lib-trigger {
+  margin-left: auto !important;
+  flex: 0 0 32px;
 }
 .card .management-plan-list > .checklist-add-row > label {
   width: auto;
