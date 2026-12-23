@@ -422,7 +422,7 @@
   function paint(widget,pin) {
     const content=widget.querySelector('.cep-home-pin-content');
     const previousSurface=content.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form');
-    const scrollTop=previousSurface?.scrollTop??widget._scrollTop??layout()[device()+':'+pin.key]?.scrollTop??0;
+    const scrollTop=widget._restoringScrollTop??previousSurface?.scrollTop??widget._scrollTop??layout()[device()+':'+pin.key]?.scrollTop??0;
     widget._scrollTop=scrollTop;
     content.replaceChildren();
     const card=document.createElement('div');card.className='cep-home-pin-card';
@@ -484,8 +484,18 @@
     }
     updatePinOverflow(widget);
     if(surface!==card){
-      surface.scrollTop=scrollTop;
+      let restoring=scrollTop>0;
+      if(restoring)widget._restoringScrollTop=scrollTop;
+      const restoreScroll=()=>{if(surface.isConnected)surface.scrollTop=scrollTop;};
+      restoreScroll();
+      requestAnimationFrame(()=>requestAnimationFrame(restoreScroll));
+      clearTimeout(widget._scrollRestoreTimer);
+      widget._scrollRestoreTimer=setTimeout(()=>{restoreScroll();restoring=false;delete widget._restoringScrollTop;},300);
+      const cancelRestore=()=>{restoring=false;clearTimeout(widget._scrollRestoreTimer);delete widget._restoringScrollTop;};
+      surface.addEventListener('wheel',cancelRestore,{passive:true});
+      surface.addEventListener('pointerdown',cancelRestore,{passive:true});
       surface.addEventListener('scroll',()=>{
+        if(restoring)return;
         widget._scrollTop=Math.max(0,Math.round(surface.scrollTop));
         clearTimeout(scrollSaveTimer);scrollSaveTimer=setTimeout(savePinScrollPositions,150);
       },{passive:true});
