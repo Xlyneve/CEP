@@ -1695,7 +1695,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=13',base).href;document.head.append(script);
 })();
 
-// Keep scrollable pinned content readable without a permanent scrollbar.
+// Hide scrollbar chrome on pinned content while preserving scrolling.
 (() => {
   const surfaces = [
     '.cep-home-pin-card > :is(.cep-source-surface,.cep-source-chat,.cep-source-form)',
@@ -1706,33 +1706,12 @@ window.addEventListener('cep-theme-css-ready',()=>{
     '[data-home-pin-active] :is(.notes-rich-editor,.note-display,.note-content,.note-text,.cep-search-table-scroll)'
   ].join(',');
   const selector = `body :is(${surfaces})`;
-  const active = '.cep-pin-scroll-active';
   const style = document.createElement('style');
   style.textContent = `
-    html ${selector}:not(${active}) { scrollbar-width:none!important; }
-    html ${selector}${active} { scrollbar-width:thin!important; }
-    html ${selector}:not(${active})::-webkit-scrollbar { width:0!important; height:0!important; }
-    html ${selector}${active}::-webkit-scrollbar { width:8px!important; height:8px!important; }
+    html ${selector} { scrollbar-width:none!important; }
+    html ${selector}::-webkit-scrollbar { display:none!important; width:0!important; height:0!important; }
   `;
   document.head.append(style);
-  const timers = new WeakMap();
-  function showScrollbar(surface) {
-    const {overflowX, overflowY} = getComputedStyle(surface);
-    if (!((/^(auto|scroll)$/.test(overflowY) && surface.scrollHeight > surface.clientHeight) ||
-          (/^(auto|scroll)$/.test(overflowX) && surface.scrollWidth > surface.clientWidth))) return false;
-    surface.classList.add('cep-pin-scroll-active');
-    clearTimeout(timers.get(surface));
-    timers.set(surface, setTimeout(() => surface.classList.remove('cep-pin-scroll-active'), 900));
-    return true;
-  }
-  document.addEventListener('pointermove', event => {
-    for (let surface = event.target.closest?.(selector); surface; surface = surface.parentElement?.closest(selector)) {
-      if (showScrollbar(surface)) break;
-    }
-  }, {passive:true});
-  document.addEventListener('scroll', event => {
-    if (event.target.matches?.(selector)) showScrollbar(event.target);
-  }, {capture:true, passive:true});
 })();
 
 // Keep mobile writing fields above Safari's focus-zoom threshold.
