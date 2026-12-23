@@ -1698,7 +1698,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
 // Hide scrollbar chrome on pinned content while preserving scrolling.
 (() => {
   const surfaces = [
-    '.cep-home-pin-card > :is(.cep-source-surface,.cep-source-chat,.cep-source-form)',
+    '.cep-home-pin', '.cep-home-pin *',
     '.cep-clinical-pin-preview', '.cep-clinical-search-pins-row',
     '.input-panel:has(#pinnedNotesList .pinned-note)', '#homecal-surface #todoList',
     ':is(.cep-note-popup,.pn-edit-popup):has([data-home-pin-active])',
