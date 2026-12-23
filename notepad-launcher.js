@@ -271,8 +271,7 @@
           border:0 !important; box-shadow:none !important;
           backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
         }
-        html:root.home-notepad-embedded body #notes { padding:0 !important; scrollbar-width:none !important; }
-        html:root.home-notepad-embedded body #notes::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
+        html:root.home-notepad-embedded body #notes { padding:0 !important; }
         /* Let the Home background continue through the embedded pad in every theme. */
         html:root.home-notepad-embedded,
         html:root.home-notepad-embedded body#homepage-notepad-document {

@@ -1691,8 +1691,48 @@ window.addEventListener('cep-theme-css-ready',()=>{
   const pages=new Set(['home.html','home-search-window.html','pn.html','clinicalnotes.html','chatgptx.html','info.html','explain.html','practicen.html','notes.html','recalls.html','ecg.html','urgent_care.html','face.html','hand.html','sha.html','abdo.html','spine.html','lf.html','forms.html']);
   if(!pages.has(path))return;
   const base=document.currentScript?.src||location.href;
-  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=12-auto-scrollbar',base).href;document.head.append(css);
-  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=auto-scrollbar',base).href;document.head.append(script);
+  const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=13',base).href;document.head.append(css);
+  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=13',base).href;document.head.append(script);
+})();
+
+// Keep scrollable pinned content readable without a permanent scrollbar.
+(() => {
+  const surfaces = [
+    '.cep-home-pin-card > :is(.cep-source-surface,.cep-source-chat,.cep-source-form)',
+    '.cep-clinical-pin-preview', '.cep-clinical-search-pins-row',
+    '.input-panel:has(#pinnedNotesList .pinned-note)', '#homecal-surface #todoList',
+    ':is(.cep-note-popup,.pn-edit-popup):has([data-home-pin-active])',
+    '#homepage-notepad-document #notes', '[data-home-pin-active]',
+    '[data-home-pin-active] :is(.notes-rich-editor,.note-display,.note-content,.note-text,.cep-search-table-scroll)'
+  ].join(',');
+  const selector = `body :is(${surfaces})`;
+  const active = '.cep-pin-scroll-active';
+  const style = document.createElement('style');
+  style.textContent = `
+    html ${selector}:not(${active}) { scrollbar-width:none!important; }
+    html ${selector}${active} { scrollbar-width:thin!important; }
+    html ${selector}:not(${active})::-webkit-scrollbar { width:0!important; height:0!important; }
+    html ${selector}${active}::-webkit-scrollbar { width:8px!important; height:8px!important; }
+  `;
+  document.head.append(style);
+  const timers = new WeakMap();
+  function showScrollbar(surface) {
+    const {overflowX, overflowY} = getComputedStyle(surface);
+    if (!((/^(auto|scroll)$/.test(overflowY) && surface.scrollHeight > surface.clientHeight) ||
+          (/^(auto|scroll)$/.test(overflowX) && surface.scrollWidth > surface.clientWidth))) return false;
+    surface.classList.add('cep-pin-scroll-active');
+    clearTimeout(timers.get(surface));
+    timers.set(surface, setTimeout(() => surface.classList.remove('cep-pin-scroll-active'), 900));
+    return true;
+  }
+  document.addEventListener('pointermove', event => {
+    for (let surface = event.target.closest?.(selector); surface; surface = surface.parentElement?.closest(selector)) {
+      if (showScrollbar(surface)) break;
+    }
+  }, {passive:true});
+  document.addEventListener('scroll', event => {
+    if (event.target.matches?.(selector)) showScrollbar(event.target);
+  }, {capture:true, passive:true});
 })();
 
 // Keep mobile writing fields above Safari's focus-zoom threshold.
