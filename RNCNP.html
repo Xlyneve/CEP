@@ -4743,14 +4743,16 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     container.id &&
     container.id.startsWith('exam');
 
-  if (isExamChecklist) {
+  const isSymptom = container.id === 'hpcList';
+  if (isExamChecklist || isSymptom) {
     note.classList.add('exam-check-item');
 
     const lineBreakBtn = document.createElement('button');
     lineBreakBtn.type = 'button';
     lineBreakBtn.className = 'line-break-toggle';
-    lineBreakBtn.title = 'Start this item on a new line';
-    lineBreakBtn.setAttribute('aria-label', 'Start on next line');
+    lineBreakBtn.title = isSymptom ? 'Add as next sentence' : 'Start this item on a new line';
+    lineBreakBtn.setAttribute('aria-label', isSymptom ? 'Add as next sentence' : 'Start on next line');
+    lineBreakBtn.setAttribute('aria-pressed', String(!!lineBreak));
     lineBreakBtn.textContent = '↩';
     lineBreakBtn.dataset.lineBreak = lineBreak ? 'true' : 'false';
 
@@ -4763,8 +4765,9 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
       e.stopPropagation();
 
       const previous = row.dataset.lineBreak;
-      offerChecklistUndo('line break change', () => {
+      offerChecklistUndo(isSymptom ? 'sentence change' : 'line break change', () => {
         lineBreakBtn.dataset.lineBreak = row.dataset.lineBreak = previous;
+        lineBreakBtn.setAttribute('aria-pressed', previous);
         lineBreakBtn.classList.toggle('active', previous === 'true');
       });
       markTemplateDirty();
@@ -4775,6 +4778,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
 
       lineBreakBtn.dataset.lineBreak = nextValue;
       row.dataset.lineBreak = nextValue;
+      lineBreakBtn.setAttribute('aria-pressed', nextValue);
 
       lineBreakBtn.classList.toggle(
         'active',
@@ -6417,7 +6421,17 @@ function buildSummaryText() {
   const investigationsFreeText = getField('investigationsFreeText')?.value.trim() || '';
   const managementPlanFreeText = getField('managementPlanFreeText')?.value.trim() || '';
 
-  const hpc = getCheckedChecklistTexts('hpcList');
+  const hpc = [];
+  const nextSentences = [];
+  for (const item of getChecklistItems('hpcList')) {
+    if (!item.checked || !item.text) continue;
+    if (item.lineBreak) {
+      const text = item.text;
+      nextSentences.push(sentence(text.charAt(0).toUpperCase() + text.slice(1)));
+    } else {
+      hpc.push(item.text);
+    }
+  }
   const redFlagsPrimary = getCheckedChecklistTexts('redFlagsPrimaryList');
   const redFlagsSecondary = getCheckedChecklistTexts('redFlagsSecondaryList');
   const examGeneral = getCheckedChecklistItems('examGeneralList');
@@ -6480,7 +6494,7 @@ function buildSummaryText() {
 
   if (durationLabel) openingLine += ` for ${durationLabel}`;
 
-  const historyParts = [sentence(openingLine)];
+  const historyParts = [[sentence(openingLine), ...nextSentences].join(' ')];
   if (presentationExtraText) historyParts.push(sentence(presentationExtraText));
 
   const redFlagsBlock = buildSplitChecklist(redFlagsPrimary, redFlagsSecondary)
@@ -7771,7 +7785,7 @@ function setupNoteLibrary() {
       const category = field(more,'Category',item.category);
       const rationale = field(more,'Rationale',item.rationale,'textarea');
       const abnormal = check(more,'Abnormal marker',!!item.abnormal);
-      const line = check(more,'Start on new line',!!item.lineBreak);
+      const line = check(more,g.source === 'hpcList' ? 'Add as next sentence' : 'Start on new line',!!item.lineBreak);
       card.append(more);
       body.append(card);
       editors.push(()=>{
@@ -7804,7 +7818,7 @@ function setupNoteLibrary() {
     const picks = g.items.map(item=>{
       const card = el('div','','lib-card');
       const box = check(card,item.text,true);
-      const tags = [item.category,item.abnormal && 'Abnormal',item.lineBreak && 'New line'].filter(Boolean);
+      const tags = [item.category,item.abnormal && 'Abnormal',item.lineBreak && (id === 'hpcList' ? 'Next sentence' : 'New line')].filter(Boolean);
       if (tags.length) card.append(el('small',tags.join(' · ')));
       if (item.rationale) card.append(el('p',item.rationale));
       body.append(card);
