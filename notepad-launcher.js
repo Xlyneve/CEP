@@ -407,6 +407,8 @@
       if (notepadWindow) {
         closeOnHome();
         notepadWindow.focus();
+      } else {
+        toggleChoices();
       }
     }]
   ];
@@ -442,13 +444,14 @@
     choices.style.top = `${Math.max(8, Math.min(rect.bottom + 8, innerHeight - choices.offsetHeight - 8))}px`;
     choices.querySelector("button").focus();
   }
-  const preferenceKey = "xlyneve-notepad-open-mode";
+  const preferenceKey = "xlyneve-notepad-open-mode-v2";
   let preferredMode = null;
   try { preferredMode = localStorage.getItem(preferenceKey); } catch {}
   launcher.title = "Open notepad · Shift-click or right-click to change how it opens";
   function launch(event) {
-    const selected = modes.find(([mode]) => mode === preferredMode);
-    if (event.shiftKey || !selected) { toggleChoices(); return; }
+    const selected = modes.find(([mode]) => mode === preferredMode)
+      || modes.find(([mode]) => mode === "window");
+    if (event.shiftKey) { toggleChoices(); return; }
     closeChoices();
     selected[2]();
   }
