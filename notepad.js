@@ -80,6 +80,43 @@
     notesElement.scrollTop = scrollTop;
   }
 
+  const fontKey = "xlyneve-notepad-font-size";
+  const smaller = document.getElementById("smallerText");
+  const larger = document.getElementById("largerText");
+  const minSize = 6;
+  const maxSize = 24;
+  let fontSize = 10;
+  try {
+    const saved = Number(localStorage.getItem(fontKey));
+    if (Number.isInteger(saved) && saved >= minSize && saved <= maxSize) fontSize = saved;
+  } catch {}
+
+  function applyFontSize(textarea) {
+    textarea.style.setProperty("font-size", fontSize + "px", "important");
+  }
+
+  function updateFontButtons() {
+    smaller.disabled = fontSize === minSize;
+    larger.disabled = fontSize === maxSize;
+    smaller.title = "Smaller text (currently " + fontSize + "px)";
+    larger.title = "Larger text (currently " + fontSize + "px)";
+  }
+
+  function changeFontSize(step) {
+    hideOpenMenu();
+    fontSize = Math.max(minSize, Math.min(maxSize, fontSize + step));
+    updateFontButtons();
+    notesElement.querySelectorAll(".notepad").forEach(textarea => {
+      applyFontSize(textarea);
+      resizeNote(textarea);
+    });
+    try { localStorage.setItem(fontKey, String(fontSize)); } catch {}
+  }
+
+  smaller.addEventListener("click", () => changeFontSize(-1));
+  larger.addEventListener("click", () => changeFontSize(1));
+  updateFontButtons();
+
   function render(focusLast) {
     notesElement.replaceChildren();
 
@@ -89,6 +126,7 @@
 
       const textarea = document.createElement("textarea");
       textarea.className = "notepad";
+      applyFontSize(textarea);
       textarea.value = note.value;
       textarea.placeholder = "freely type anything...";
       textarea.setAttribute("aria-label", `Note ${index + 1}`);
