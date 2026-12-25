@@ -52,11 +52,43 @@ main {
   border-radius: 50%;
 }
 
-.dot-add {
+.dot-add { --dot-color: #78dce8; }
+#smallerText { --dot-color: #ffce51; }
+#largerText { --dot-color: #ba99ff; }
+
+.pad-controls {
+  --accent: var(--quick-accent, var(--page-header-solid, #bda9ec));
+  --shadow: color-mix(in srgb, var(--page-header-ink, #443758) 25%, transparent);
+}
+
+html:not(.home-notepad-embedded) main::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+  background: linear-gradient(105deg, var(--page-header-solid, #e3def9), transparent);
+  pointer-events: none;
+}
+
+.pad-controls button:is(#addNote, #smallerText, #largerText) {
   cursor: pointer;
-  background: #c4eff7;
-  box-shadow: 0 0 0 0 rgba(124, 204, 220, 0);
-  transition: transform 150ms ease, box-shadow 150ms ease;
+  background: radial-gradient(ellipse at 33% 18%, #ffffffad, transparent 52%),
+    color-mix(in srgb, var(--dot-color) 74%, var(--accent)) !important;
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -3px 4px #43265c26,
+    0 2px 4px var(--shadow) !important;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+#addNote .pad-control-symbol { color: #203440; }
+.pad-controls button.dot:focus-visible {
+  outline: 2px solid var(--page-header-ink, #504275);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .pad-controls button.dot:enabled:hover { filter: saturate(1.24); transform: translateY(-1px); }
+}
+.pad-controls button.dot:enabled:active { transform: translateY(1px) scale(.94); }
+@media (prefers-reduced-motion: reduce) {
+  .pad-controls button.dot:enabled:is(:hover, :active) { transition: none; transform: none; }
 }
 
 .pad-controls button.dot {
@@ -71,12 +103,6 @@ main {
   pointer-events:none;
 }
 
-.dot-add:hover,
-.dot-add:focus-visible {
-  outline: 0;
-  transform: scale(1.08);
-  box-shadow: 0 0 0 3px rgba(124, 204, 220, 0.18);
-}
 
 .dot-yellow { background: #ffe67c; }
 .dot-purple { background: #d8ceff; }
@@ -161,13 +187,6 @@ main {
 
 /* The homepage launcher replaces the purple placeholder with its close button. */
 .pad-controls > span.dot { display: none; }
-.font-step { cursor: pointer; }
-#smallerText { background: #ffe67c; }
-#largerText { background: #d8ceff; }
-.font-step:hover:not(:disabled), .font-step:focus-visible {
-  outline: 2px solid #8c7bb5;
-  outline-offset: 1px;
-}
 .font-step:disabled { opacity: .45; cursor: default; }
 .home-notepad-embedded .pad-controls { left: 8px; top: 6px; gap: 3px; }
 .home-notepad-embedded .pad-controls button.dot {
