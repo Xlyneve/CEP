@@ -8,7 +8,11 @@
     html body { padding-top: 12px !important; }
     @layer home-tool-canvas {
       /* Override themed page backgrounds so Home is visible between tool cards. */
-      html, body { background: transparent !important; }
+      html, body {
+        background: transparent !important;
+        scrollbar-width: none !important;
+      }
+      html::-webkit-scrollbar, body::-webkit-scrollbar { display: none !important; }
       html:not(.cep-auth-pending)::before, html::after, body::before, body::after {
         content: none !important;
       }
