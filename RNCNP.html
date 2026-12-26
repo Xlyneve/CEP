@@ -6648,11 +6648,12 @@ if (patientLinks.length) {
 
   if (format === 'soap') {
     const formatted = category => soapSections[category]
-      .map(section => section.replace(/^([^\n]+:)\n\s*/, '$1\n').trimEnd())
+      .map(section => section.replace(/^[^\n]+:\n/, '').replace(/^Vital signs:\n/gm, '').trim())
+      .filter(Boolean)
       .join('\n\n');
     return [
       `TRIAGE LEVEL:\nSTART TIME: ${startTime}`.trimEnd(),
-      `S — Subjective\nAllergies:\nMedical history:\nCurrent medications:${formatted('S') ? `\n\n${formatted('S')}` : ''}`,
+      `S — Subjective${formatted('S') ? `\n${formatted('S')}` : ''}`,
       `O — Objective${formatted('O') ? `\n${formatted('O')}` : ''}`,
       `A — Assessment${formatted('A') ? `\n${formatted('A')}` : ''}`,
       `P — Plan${formatted('P') ? `\n${formatted('P')}` : ''}`,
