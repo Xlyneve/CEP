@@ -34,6 +34,12 @@ const themes = (process.env.CEP_TEST_THEME || 'notebook-pop').split(',');
       await page.goto('http://sections.test/home.html');
       await page.waitForFunction(() => document.querySelectorAll('.dashboard-section-toggle').length === 5);
       await page.waitForFunction(theme => [...document.styleSheets].some(sheet => sheet.href?.includes(theme + '.css')), theme);
+      const frequentCircles = page.locator('.dashboard-frequent-circles > .circle');
+      assert.equal(await frequentCircles.count(), 10);
+      const firstCircle = await frequentCircles.nth(0).boundingBox();
+      const secondCircle = await frequentCircles.nth(1).boundingBox();
+      assert.ok(Math.abs(firstCircle.y - secondCircle.y) < 2 && secondCircle.x > firstCircle.x,
+        'Frequently Used circles should start in a horizontal row');
       await page.clock.install();
       const storedLayout = await page.evaluate(() => localStorage.getItem('cep-home-card-pin-layout:v1'));
 
