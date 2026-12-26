@@ -23,6 +23,8 @@
   document.head.appendChild(scrollbarTheme);
 
   // Keep protected content hidden while showing a lightweight loading state.
+  const isHomeTool = window.parent !== window &&
+    new URLSearchParams(location.search).get("homeEmbed") === "tool";
   const loadingStyle = document.createElement("style");
   loadingStyle.textContent = `
     html.cep-auth-pending body { visibility: hidden !important; }
@@ -34,8 +36,9 @@
       display: grid;
       place-items: center;
       visibility: visible;
-      background: #f7f7f8;
-      color: #3f4650;
+      background: ${isHomeTool ? "transparent" : "#f7f7f8"};
+      color: ${isHomeTool ? "#fff" : "#3f4650"};
+      ${isHomeTool ? "text-shadow: 0 1px 4px #14202e, 0 0 10px #14202e;" : ""}
       font: 600 14px/1.4 system-ui, sans-serif;
     }
   `;
