@@ -992,8 +992,7 @@ h2 {
   width: 100%;
 }
 
-body.dashboard-hierarchy-active .dashboard-section-heading,
-body.dashboard-hierarchy-active .dashboard-frequent-heading {
+body.dashboard-hierarchy-active .dashboard-section-heading {
   border-bottom: 1px solid var(--dashboard-divider, rgba(245, 246, 248, 0.55));
   box-shadow: 0 2px 4px -3px var(--dashboard-divider-glow, rgba(255, 255, 255, 0.45));
 }
@@ -1138,25 +1137,11 @@ body.dashboard-hierarchy-active .universal-search-source-title {
   }
 }
 
-.dashboard-frequent-heading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  margin: 18px auto 10px;
-  text-align: center;
-  font-family: 'Traveling Typewriter', 'Courier New', monospace;
-  font-weight: 400;
-  letter-spacing: 0.4px;
-  border-bottom: 0 !important;
-  box-shadow: none !important;
-}
-
 .top-circles.dashboard-frequent-circles {
   position: static;
   width: 100%;
-  max-width: 960px;
-  margin: 0 auto 20px;
+  max-width: 1020px;
+  margin: 18px auto 20px;
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
@@ -1166,9 +1151,9 @@ body.dashboard-hierarchy-active .universal-search-source-title {
 }
 
 .dashboard-frequent-circles .circle {
-  flex: 0 0 78px;
-  width: 78px;
-  height: 78px;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
   text-decoration: none;
   font-family: 'Atype 1', 'Maxcreationz', cursive;
   font-size: 12px;
@@ -2628,7 +2613,6 @@ header h1 {
     --quick-stack-clearance: calc(48px + 1cm);
   }
 
-  body.dashboard-hierarchy-active .dashboard-frequent-heading,
   body.dashboard-hierarchy-active .top-circles.dashboard-frequent-circles,
   body.dashboard-hierarchy-active .layout {
     width: calc(100% - var(--quick-stack-clearance));
@@ -2732,7 +2716,6 @@ header h1 {
     line-height: 1;
   }
 
-  body.dashboard-hierarchy-active .dashboard-frequent-heading,
   body.dashboard-hierarchy-active .top-circles.dashboard-frequent-circles,
   body.dashboard-hierarchy-active .layout {
     width: 100%;
@@ -3201,12 +3184,11 @@ html body .cep-sign-out-light::before {
    links without changing any linked page or embedded iframe document. */
 html body,
 html body :where(h1, h2, h3, p, a, button, input, textarea, select, label, footer,
-  .dashboard-frequent-heading, .dashboard-frequent-circles, .layout,
+  .dashboard-frequent-circles, .layout,
   .card-group, .card, .circle, .universal-search) {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif !important;
 }
 
-html body .dashboard-frequent-heading,
 html body .main-content > h2 {
   font-size: 16px !important;
   font-weight: 400 !important;
@@ -3385,23 +3367,11 @@ html body .cep-sign-out-light {
     padding: 18px 14px 4px;
   }
 
-  html body .dashboard-frequent-heading {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-    width: 100%;
-    min-height: 0;
-    margin: 0 0 3px;
-    padding: 0 2px;
-    text-align: left;
-    font-size: 18px !important;
-    font-weight: 500 !important;
-  }
-
   body.dashboard-hierarchy-active .top-circles.dashboard-frequent-circles {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 9px;
+    gap: 9px 5px;
     width: 100%;
     margin: 0;
     padding: 0;
@@ -6405,27 +6375,22 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     emojiButton.setAttribute('aria-label', 'Open emoji picker');
     sections.get('Home')?.group.appendChild(emojiButton);
 
-    const frequentHeading = document.createElement('h2');
-    frequentHeading.textContent = 'Frequently Used';
-    frequentHeading.className = 'dashboard-frequent-heading';
-    frequentCircles.before(frequentHeading);
     frequentCircles.classList.add('dashboard-frequent-circles');
     frequentCircles.replaceChildren();
 
     const frequentSection = document.createElement('section');
     frequentSection.className = 'dashboard-frequent-section';
-    frequentSection.setAttribute('aria-labelledby', 'dashboardFrequentHeading');
-    frequentHeading.id = 'dashboardFrequentHeading';
-    frequentHeading.before(frequentSection);
-    frequentSection.append(frequentHeading, frequentCircles);
+    frequentSection.setAttribute('aria-label', 'Frequently Used');
+    frequentCircles.before(frequentSection);
+    frequentSection.appendChild(frequentCircles);
     ['timeCalculator', 'quickCalc', 'quickInteleviewer', 'tabletCalculator', 'syrupCalculator'].forEach(id => {
       const tool = document.getElementById(id);
       if (tool) frequentSection.appendChild(tool);
     });
 
     const alignQuickTools = () => {
-      const headingTop = Math.max(8, Math.round(frequentHeading.getBoundingClientRect().top));
-      document.documentElement.style.setProperty('--quick-tools-top', `${headingTop}px`);
+      const circlesTop = Math.max(8, Math.round(frequentCircles.getBoundingClientRect().top));
+      document.documentElement.style.setProperty('--quick-tools-top', `${circlesTop}px`);
     };
     requestAnimationFrame(alignQuickTools);
     document.fonts?.ready.then(alignQuickTools);
