@@ -1,3 +1,22 @@
+// Home's tool dialog supplies its own title and navigation.
+(() => {
+  if (window.parent === window || new URLSearchParams(location.search).get('homeEmbed') !== 'tool') return;
+
+  const style = document.createElement('style');
+  style.textContent = `
+    html body > :is(header, .header, .cep-sign-out-light) { display: none !important; }
+    html body { padding-top: 12px !important; }
+    html body > #searchBox { position: static; display: block; margin: 0 0 12px auto; max-width: 100%; }
+  `;
+  document.head.append(style);
+
+  // The vaccine search lives in its masthead on the full page.
+  document.addEventListener('DOMContentLoaded', () => {
+    const search = document.querySelector('body > .header > #searchBox');
+    if (search) search.parentElement.before(search);
+  }, { once: true });
+})();
+
 // Presentation only: the first logical line is the chat note title.
 window.decorateCepChatNoteTitle = function(root) {
   if (!root) return;
