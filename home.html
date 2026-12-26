@@ -1155,10 +1155,10 @@ body.dashboard-hierarchy-active .universal-search-source-title {
 .top-circles.dashboard-frequent-circles {
   position: static;
   width: 100%;
-  max-width: 620px;
+  max-width: 960px;
   margin: 0 auto 20px;
   display: flex;
-  flex-direction: row;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 16px;
   padding: 0 12px;
@@ -6766,22 +6766,18 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     };
 
     const renderFrequentCircles = () => {
-      const pinnedSearch = candidateMap.get('action:search');
-      const pinnedQuestions = candidateMap.get('link:chatgptx.html');
+      const pinned = [candidateMap.get('action:search'), candidateMap.get('link:chatgptx.html')].filter(Boolean);
       const ranked = [...candidateMap.values()]
-        .filter(candidate => candidate.key !== 'action:search' && candidate.key !== 'link:chatgptx.html')
+        .filter(candidate => !pinned.includes(candidate))
         .sort((a, b) => {
           const aUsage = usage[a.key] || { count: 0, lastUsed: 0 };
           const bUsage = usage[b.key] || { count: 0, lastUsed: 0 };
           return bUsage.count - aUsage.count || bUsage.lastUsed - aUsage.lastUsed;
         })
-        .slice(0, 6);
-
-      if (pinnedQuestions) ranked.unshift(pinnedQuestions);
-      if (pinnedSearch) ranked.unshift(pinnedSearch);
+        .slice(0, 10 - pinned.length);
 
       frequentCircles.replaceChildren();
-      ranked.forEach(candidate => {
+      [...pinned, ...ranked].forEach(candidate => {
         const control = candidate.action ? document.createElement('button') : document.createElement('a');
         control.className = 'circle frequent-circle';
         if (candidate.href === 'homecal.html') {
