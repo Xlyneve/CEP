@@ -838,6 +838,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
       button:focus-visible{outline:2px solid #76619e;outline-offset:3px;}
       button:disabled{opacity:.55;cursor:wait;}
       .xlyneve-theme-panel{position:absolute;top:42px;right:0;left:auto;width:min(340px,calc(100vw - 28px));max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;padding:16px;background:#fff;color:#29313d;border:1px solid #dde0e7;border-radius:18px;box-shadow:0 12px 36px #17203324,0 2px 6px #1720330d;scrollbar-width:thin;scrollbar-color:#c2c6d1 transparent;}
+      .xlyneve-theme-panel[popover]{position:fixed;inset:auto;margin:0;}
       .xlyneve-theme-panel::-webkit-scrollbar{width:6px;background:transparent;}
       .xlyneve-theme-panel::-webkit-scrollbar-thumb{background:#c2c6d1;border-radius:6px;}
       .xlyneve-theme-panel::-webkit-scrollbar-button{display:none;width:0;height:0;}
@@ -880,6 +881,9 @@ window.addEventListener('cep-theme-css-ready',()=>{
     panel.className = "xlyneve-theme-panel";
     panel.id = "xlyneveThemePanel";
     panel.hidden = true;
+    // The top layer lets the picker sit above Home's overlays and stacking contexts.
+    const hasPopover = typeof panel.showPopover === "function" && typeof panel.hidePopover === "function";
+    if (hasPopover) panel.setAttribute("popover", "manual");
     panel.setAttribute("role", "group");
     panel.setAttribute("aria-label", "Account menu");
 
@@ -1108,6 +1112,9 @@ window.addEventListener('cep-theme-css-ready',()=>{
     drawOptions();
 
     const closePicker = () => {
+      if (panel.hidden) return;
+      if (hasPopover) panel.hidePopover();
+      else control.style.setProperty("z-index", "11990", "important");
       setDeleteMode(false);
       panel.hidden = true;
       themeView.hidden = true;
@@ -1115,20 +1122,31 @@ window.addEventListener('cep-theme-css-ready',()=>{
       toggle.setAttribute("aria-expanded", "false");
     };
 
-    const fitPickerPanel=()=>{
-      const triggerBox=toggle.getBoundingClientRect();
-      const hostBox=control.getBoundingClientRect();
-      panel.style.top=(triggerBox.bottom-hostBox.top+10)+'px';
-      panel.style.maxHeight=Math.max(100,innerHeight-triggerBox.bottom-24)+'px';
+    const fitPickerPanel = () => {
+      const triggerBox = toggle.getBoundingClientRect();
+      const top = triggerBox.bottom + 10;
+      panel.style.maxHeight = Math.max(0, innerHeight - top - 14) + "px";
+      if (hasPopover) {
+        const width = panel.getBoundingClientRect().width;
+        const left = triggerBox.left < innerWidth / 2 ? triggerBox.left : triggerBox.right - width;
+        panel.style.left = Math.max(0, Math.min(left, innerWidth - width)) + "px";
+        panel.style.top = top + "px";
+      } else {
+        panel.style.top = (top - control.getBoundingClientRect().top) + "px";
+      }
     };
-    window.addEventListener('resize',()=>{if(!panel.hidden)fitPickerPanel();},{passive:true});
+    window.addEventListener("resize", () => { if (!panel.hidden) fitPickerPanel(); }, {passive:true});
     toggle.addEventListener("click", () => {
-      const open = panel.hidden;
-      setDeleteMode(false);
-      panel.hidden = !open;
-      toggle.setAttribute("aria-expanded", String(open));
-      if (open) { fitPickerPanel(); chooseTheme.focus(); }
-      else closePicker();
+      if (!panel.hidden) {
+        closePicker();
+        return;
+      }
+      panel.hidden = false;
+      if (hasPopover) panel.showPopover();
+      else control.style.setProperty("z-index", "2147483647", "important");
+      toggle.setAttribute("aria-expanded", "true");
+      fitPickerPanel();
+      chooseTheme.focus();
     });
     document.addEventListener("pointerdown", (event) => {
       if (!control.contains(event.target)) closePicker();
