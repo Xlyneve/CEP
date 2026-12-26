@@ -2968,6 +2968,11 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
               <div>
                 <div class="section-heading" id="consultSummaryHeading" tabindex="-1">11. Generated consultation summary</div>
                 <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Generating again replaces this text.</div>
+                <label for="summaryFormat">Summary format</label>
+                <select id="summaryFormat" aria-label="Summary format">
+                  <option value="standard">Standard</option>
+                  <option value="soap">SOAP consult</option>
+                </select>
               </div>
               <div class="badge-row">
                 <span class="badge green">Copy-ready</span>
@@ -6403,7 +6408,7 @@ function onDescKeyDown(e) {
   });
 }
 
-function buildSummaryText() {
+function buildSummaryText(format = getField('summaryFormat')?.value || 'standard') {
   const startTime = getField('startTime')?.value.trim() || '';
   const endTime = getField('endTime')?.value.trim() || '';
   const age = getField('patientDemo')?.value.trim() || '';
@@ -6463,6 +6468,11 @@ function buildSummaryText() {
   const vitalWE = getField('vitalWE')?.value.trim() || '';
 
   const sections = [];
+  const soapSections = {S: [], O: [], A: [], P: []};
+  const addSection = (category, section) => {
+    sections.push(section);
+    soapSections[category].push(section);
+  };
 
   const sexLabel = sexFemale ? 'female' : (sexMale ? 'male' : '');
   const introBits = [];
@@ -6510,7 +6520,7 @@ if (redFlagsBlock) {
 }
 
 if (historySummary) {
-  sections.push(`History of presenting complaint:\n${historySummary}`);
+  addSection('S', `History of presenting complaint:\n${historySummary}`);
 }
 
  const examParts = [];
@@ -6586,7 +6596,7 @@ if (vitals.length) examParts.push(`Vital signs:\n${joinList(vitals).trimStart()}
 if (examFreeText) examParts.push(sentence(examFreeText));
 
 if (examParts.length) {
-  sections.push(`On examination:\n${examParts.filter(Boolean).join('\n')}`);
+  addSection('O', `On examination:\n${examParts.filter(Boolean).join('\n')}`);
 }
 
   const investigationsParts = [];
@@ -6595,11 +6605,11 @@ if (examParts.length) {
   if (investigationsFreeText) investigationsParts.push(sentence(investigationsFreeText));
 
   if (investigationsParts.length) {
-    sections.push(`Investigations:\n${investigationsParts.filter(Boolean).join('\n')}`);
+    addSection('O', `Investigations:\n${investigationsParts.filter(Boolean).join('\n')}`);
   }
 
   if (assessment.length) {
-    sections.push(`Assessment:\n${joinList(assessment)}`);
+    addSection('A', `Assessment:\n${joinList(assessment)}`);
   }
 
   const managementParts = [];
@@ -6608,33 +6618,47 @@ if (examParts.length) {
   if (managementPlanFreeText) managementParts.push(sentence(managementPlanFreeText));
 
   if (managementParts.length) {
-  sections.push(`Management Plan:\n${managementParts.filter(Boolean).join('\n')}`);
+  addSection('P', `Management Plan:\n${managementParts.filter(Boolean).join('\n')}`);
 }
 
   const followUpBlock = buildSplitChecklist(followUpPrimary, followUpSecondary);
   if (followUpBlock) {
-    sections.push(`Follow up:\n${followUpBlock}`);
+    addSection('P', `Follow up:\n${followUpBlock}`);
   }
 
   const adviceBlock = buildSplitChecklist(advicePrimary, adviceSecondary);
   if (adviceBlock) {
-    sections.push(`Advice to parent / patient:\n${adviceBlock}`);
+    addSection('P', `Advice to parent / patient:\n${adviceBlock}`);
   }
 
   const safetyNetBlock = buildSplitChecklist(safetyNetPrimary, safetyNetSecondary);
   if (safetyNetBlock) {
-    sections.push(`Safety netting provided to patient:\n${safetyNetBlock}`);
+    addSection('P', `Safety netting provided to patient:\n${safetyNetBlock}`);
   }
 
   const patientLinks = getPatientLinks().filter(link => link.includeInSummary && link.url);
 
 if (patientLinks.length) {
-  sections.push(
+  addSection('P',
     `Patient information provided:\n${patientLinks
       .map(link => `${link.title}: ${link.url}`)
       .join('\n')}`
   );
 }
+
+  if (format === 'soap') {
+    const formatted = category => soapSections[category]
+      .map(section => section.replace(/^([^\n]+:)\n\s*/, '$1\n').trimEnd())
+      .join('\n\n');
+    return [
+      `TRIAGE LEVEL:\nSTART TIME: ${startTime}`.trimEnd(),
+      `S — Subjective\nAllergies:\nMedical history:\nCurrent medications:${formatted('S') ? `\n\n${formatted('S')}` : ''}`,
+      `O — Objective${formatted('O') ? `\n${formatted('O')}` : ''}`,
+      `A — Assessment${formatted('A') ? `\n${formatted('A')}` : ''}`,
+      `P — Plan${formatted('P') ? `\n${formatted('P')}` : ''}`,
+      `END TIME: ${endTime}`.trimEnd()
+    ].join('\n\n');
+  }
 
   return [
     `TRIAGE LEVEL:\nSTART TIME: ${startTime}`.trimEnd(),
@@ -7448,6 +7472,7 @@ const ohcon = setupOhcon({
   activeTemplate: getActiveTemplate,
   snapshot: () => ({
     audience:templateAudience,
+    summaryFormat:getField('summaryFormat')?.value || 'standard',
     fields:Object.fromEntries(editableConsultFields.flatMap(id => {
       const el=getField(id); if (!el) return [];
       const value=el.type==='checkbox'||el.type==='radio' ? el.checked : el.isContentEditable ? el.innerHTML : el.value ?? '';
@@ -7463,6 +7488,8 @@ const ohcon = setupOhcon({
   }),
   summary: () => output.value.trim() || buildSummaryText(),
   restore: draft => {
+    const summaryFormat = getField('summaryFormat');
+    if (summaryFormat) summaryFormat.value = draft.form.summaryFormat === 'soap' ? 'soap' : 'standard';
     setAudienceSwitch(draft.form.audience);
     activeTemplateId = allTemplates().some(t=>t.id===draft.templateId) ? draft.templateId : defaultTemplates[0].id;
     suppressDirtyTracking = true;
