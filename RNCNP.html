@@ -1207,6 +1207,11 @@ select option {
   color: rgba(0,0,0,0.38);
 }
 
+#summaryCard.soap-summary #output {
+  border-color: rgba(55, 107, 0, 0.45);
+  background: rgba(247, 255, 239, 0.9);
+}
+
     .divider {
       height: 1px;
       background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.22), rgba(255,255,255,0));
@@ -2963,14 +2968,14 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
 </div>
 </div>
 
-          <div class="card full">
+          <div class="card full" id="summaryCard">
             <div class="section-header">
               <div>
                 <div class="section-heading" id="consultSummaryHeading" tabindex="-1">11. Generated consultation summary</div>
-                <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Generating again replaces this text.</div>
+                <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Switching format or generating again replaces this text.</div>
                 <label for="summaryFormat">Summary format</label>
                 <select id="summaryFormat" aria-label="Summary format">
-                  <option value="standard">Standard</option>
+                  <option value="standard">General consult</option>
                   <option value="soap">SOAP consult</option>
                 </select>
               </div>
@@ -6652,12 +6657,10 @@ if (patientLinks.length) {
       .filter(Boolean)
       .join('\n\n');
     return [
-      `TRIAGE LEVEL:\nSTART TIME: ${startTime}`.trimEnd(),
       `S — Subjective${formatted('S') ? `\n${formatted('S')}` : ''}`,
       `O — Objective${formatted('O') ? `\n${formatted('O')}` : ''}`,
       `A — Assessment${formatted('A') ? `\n${formatted('A')}` : ''}`,
-      `P — Plan${formatted('P') ? `\n${formatted('P')}` : ''}`,
-      `END TIME: ${endTime}`.trimEnd()
+      `P — Plan${formatted('P') ? `\n${formatted('P')}` : ''}`
     ].join('\n\n');
   }
 
@@ -6706,6 +6709,21 @@ function generateSummary() {
   updateSummaryCopyButtons();
 
   output.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function syncSummaryFormat(regenerate = false) {
+  const soap = getField('summaryFormat')?.value === 'soap';
+  getField('summaryCard')?.classList.toggle('soap-summary', soap);
+  const heading = getField('consultSummaryHeading');
+  if (heading) heading.textContent = soap ? '11. SOAP consult summary' : '11. Generated consultation summary';
+  if (output) {
+    output.placeholder = soap ? 'Generate a SOAP consult, then edit or paste text here.' : 'Generate a summary, then edit or paste text here.';
+    if (regenerate && output.value.trim()) {
+      output.value = buildSummaryText();
+      autoGrowTextarea(output);
+      updateSummaryCopyButtons();
+    }
+  }
 }
 
 function printFilledTemplate() {
@@ -7512,12 +7530,14 @@ const ohcon = setupOhcon({
       if(draft.form.antibiotic) antibioticChecklist.setTemplate(activeTemplateId,draft.form.antibiotic,true);
       for (const [id,active] of [['prRegular',draft.form.regular],['prIrregular',draft.form.irregular]]) getField(id)?.classList.toggle('active',!!active);
       output.value=draft.summary;
-      autoGrowTextarea(output); updateSummaryCopyButtons(); renderTemplates();
+      autoGrowTextarea(output); updateSummaryCopyButtons(); syncSummaryFormat(); renderTemplates();
       hasUnsavedTemplateEdits=false;
     } finally { suppressDirtyTracking=false; }
   }
 });
 safeAddListener(floatingGenerateBtn, 'click', generateSummary);
+safeAddListener(getField('summaryFormat'), 'change', () => syncSummaryFormat(true));
+syncSummaryFormat();
 const jumpConsult = getField('jumpConsult');
 const summaryHeading = getField('consultSummaryHeading');
 const consultMain = document.querySelector('.main');
