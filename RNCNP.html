@@ -7170,18 +7170,35 @@ function renderSummaryPreview() {
   window.CEPSecurity.setHTML(preview, output?.value ? formatEvolutionHtml(output.value) : '');
 }
 
+function formatMedtechClipboardHtml(html) {
+  return `<div data-ohcon-medtech-copy="1">${window.CEPSecurity.sanitizeHTML(html)}</div>`;
+}
+
 async function copyOutput() {
   const value = output?.value || '';
   const text = formatEvolutionCopy(value);
   if (!text.trim()) return;
 
   try {
-    await navigator.clipboard.writeText(text);
+    let copiedRich = false;
+    if (navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+      try {
+        const html = formatMedtechClipboardHtml(getField('formattedSummaryPreview')?.innerHTML || formatEvolutionHtml(value));
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], {type: 'text/html'}),
+          'text/plain': new Blob([text], {type: 'text/plain'})
+        })]);
+        copiedRich = true;
+      } catch (richCopyError) {
+        // Plain text remains available when a browser rejects HTML clipboard writes.
+      }
+    }
+    if (!copiedRich) await navigator.clipboard.writeText(text);
     const target = copyEvolutionBtn;
     if (!target) return;
 
     const original = target.textContent;
-    target.textContent = '✅ Copied for Medtech';
+    target.textContent = copiedRich ? '✅ Copied' : '✅ Copied plain text';
 
     setTimeout(() => {
       target.textContent = original;
@@ -7614,6 +7631,9 @@ safeAddListener(getField('formattedSummaryPreview'), 'copy', event => {
   const selectedText = window.getSelection()?.toString();
   if (!selectedText || !event.clipboardData) return;
   event.clipboardData.setData('text/plain', formatEvolutionCopy(selectedText));
+  const container = document.createElement('div');
+  container.append(window.getSelection().getRangeAt(0).cloneContents());
+  event.clipboardData.setData('text/html', formatMedtechClipboardHtml(container.innerHTML));
   event.preventDefault();
 });
 safeAddListener(copyEvolutionBtn, 'click', copyOutput);
