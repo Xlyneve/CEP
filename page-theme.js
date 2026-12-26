@@ -6,6 +6,13 @@
   style.textContent = `
     html body > :is(header, .header, .cep-sign-out-light) { display: none !important; }
     html body { padding-top: 12px !important; }
+    @layer home-tool-canvas {
+      /* Override themed page backgrounds so Home is visible between tool cards. */
+      html, body { background: transparent !important; }
+      html:not(.cep-auth-pending)::before, html::after, body::before, body::after {
+        content: none !important;
+      }
+    }
     html body > #searchBox { position: static; display: block; margin: 0 0 12px auto; max-width: 100%; }
   `;
   document.head.append(style);
