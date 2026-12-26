@@ -2979,7 +2979,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
             <div class="section-header">
               <div>
                 <div class="section-heading" id="consultSummaryHeading" tabindex="-1">11. Generated consultation summary</div>
-                <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Copy includes bold headings when rich text is supported. Switching format or generating again replaces this text.</div>
+                <div class="hint">Generate, edit or paste here. For bold headings in Medtech, download the Word file, open it in Word, copy all, then paste into Medtech. Switching format or generating again replaces this text.</div>
                 <label for="summaryFormat">Summary format</label>
                 <select id="summaryFormat" aria-label="Summary format">
                   <option value="standard">General consult</option>
@@ -3002,6 +3002,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
               <div class="footer-actions">
                 <div class="footer-left">
                   <button class="glass-btn" id="copyEvolutionBtn" disabled>🧾 Copy for Evolution</button>
+                  <button class="glass-btn" id="downloadEvolutionRtfBtn" disabled>⬇️ Download for Word (bold)</button>
                 </div>
                 <div class="footer-right">
                   <span class="small-note">Built for structured consults and cleaner prescribing logic.</span>
@@ -6684,6 +6685,8 @@ if (patientLinks.length) {
 function updateSummaryCopyButtons() {
   const empty = !output?.value.trim();
   if (copyEvolutionBtn) copyEvolutionBtn.disabled = empty;
+  const downloadButton = getField('downloadEvolutionRtfBtn');
+  if (downloadButton) downloadButton.disabled = empty;
 }
 
 function resetSummaryEditor() {
@@ -7148,16 +7151,50 @@ function formatEvolutionCopy(value) {
   return value.replace(/\r\n?|\n/g, '\u2028');
 }
 
-function formatEvolutionHtml(value) {
+function isEvolutionHeading(line) {
   const soapHeading = /^[SOAP]\s*[—:-]\s*(Subjective|Objective|Assessment|Plan)\s*$/i;
   const sectionHeading = /^[^:\n]{1,80}:\s*$/;
+  return soapHeading.test(line.trim()) || sectionHeading.test(line.trim());
+}
+
+function formatEvolutionHtml(value) {
   const lines = value.split(/\r\n?|\n/).map(line => {
     const safeLine = escapeHtml(line);
-    return soapHeading.test(line.trim()) || sectionHeading.test(line.trim())
+    return isEvolutionHeading(line)
       ? `<strong>${safeLine}</strong>`
       : safeLine;
   });
   return `<div>${lines.join('<br>')}</div>`;
+}
+
+function formatEvolutionRtf(value) {
+  const escapeRtf = line => [...line].map(char => {
+    if (char === '\\' || char === '{' || char === '}') return `\\${char}`;
+    if (char === '\t') return '\\tab ';
+    if (char.codePointAt(0) < 128) return char;
+    return Array.from({length: char.length}, (_, index) => {
+      const code = char.charCodeAt(index);
+      return `\\u${code > 32767 ? code - 65536 : code}?`;
+    }).join('');
+  }).join('');
+  const lines = value.split(/\r\n?|\n/).map(line => {
+    const text = escapeRtf(line);
+    return isEvolutionHeading(line) ? `{\\b ${text}}` : text;
+  });
+  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\uc1\\f0\\fs22 ${lines.join('\\line ')}}`;
+}
+
+function downloadEvolutionRtf() {
+  const value = output?.value || '';
+  if (!value.trim()) return;
+  const url = URL.createObjectURL(new Blob([formatEvolutionRtf(value)], {type: 'application/rtf'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'consultation-summary.rtf';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function renderSummaryPreview() {
@@ -7619,6 +7656,7 @@ safeAddListener(getField('formattedSummaryPreview'), 'input', () => {
   updateSummaryCopyButtons();
 });
 safeAddListener(copyEvolutionBtn, 'click', copyOutput);
+safeAddListener(getField('downloadEvolutionRtfBtn'), 'click', downloadEvolutionRtf);
 safeAddListener(printBtn, 'click', printFilledTemplate);
 function runTemplateAction(button, action) {
   safeAddListener(button, 'click', async () => {
