@@ -2972,7 +2972,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
             <div class="section-header">
               <div>
                 <div class="section-heading" id="consultSummaryHeading" tabindex="-1">11. Generated consultation summary</div>
-                <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Switching format or generating again replaces this text.</div>
+                <div class="hint">Generate, edit or paste here, then use Copy for Evolution. Copy includes bold headings when rich text is supported. Switching format or generating again replaces this text.</div>
                 <label for="summaryFormat">Summary format</label>
                 <select id="summaryFormat" aria-label="Summary format">
                   <option value="standard">General consult</option>
@@ -7141,17 +7141,42 @@ function formatEvolutionCopy(value) {
   return value.replace(/\r\n?|\n/g, '\u2028');
 }
 
+function formatEvolutionHtml(value) {
+  const soapHeading = /^[SOAP]\s*[—:-]\s*(Subjective|Objective|Assessment|Plan)\s*$/i;
+  const sectionHeading = /^[^:\n]{1,80}:\s*$/;
+  const lines = value.split(/\r\n?|\n/).map(line => {
+    const safeLine = escapeHtml(line);
+    return soapHeading.test(line.trim()) || sectionHeading.test(line.trim())
+      ? `<strong>${safeLine}</strong>`
+      : safeLine;
+  });
+  return `<div>${lines.join('<br>')}</div>`;
+}
+
 async function copyOutput() {
-  const text = formatEvolutionCopy(output?.value || '');
+  const value = output?.value || '';
+  const text = formatEvolutionCopy(value);
   if (!text.trim()) return;
 
   try {
-    await navigator.clipboard.writeText(text);
+    let richCopied = false;
+    if (navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([formatEvolutionHtml(value)], {type: 'text/html'}),
+          'text/plain': new Blob([text], {type: 'text/plain'})
+        })]);
+        richCopied = true;
+      } catch (richCopyError) {
+        // Older browsers and restricted clipboards can still use plain text.
+      }
+    }
+    if (!richCopied) await navigator.clipboard.writeText(text);
     const target = copyEvolutionBtn;
     if (!target) return;
 
     const original = target.textContent;
-    target.textContent = '✅ Copied';
+    target.textContent = richCopied ? '✅ Rich text copied' : '✅ Plain text copied';
 
     setTimeout(() => {
       target.textContent = original;
