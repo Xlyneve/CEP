@@ -7205,7 +7205,10 @@ const firebaseConfig = {
   #homeTool a { padding: 0 12px; font-size:14px; white-space:nowrap; }
   #homeTool button { width:40px; flex:none; font-size:26px; cursor:pointer; }
   #homeTool :is(a, button):focus-visible { outline:2px solid white; outline-offset:2px; }
-  #homeTool iframe { width:100%; flex:1; min-height:0; border:0; background:transparent; }
+  #homeTool iframe {
+    width:100%; flex:1; min-height:0; border:0; box-shadow:none; background:transparent;
+  }
+  #homeTool iframe[data-loading] { visibility:hidden; }
 </style>
 <dialog id="homeTool" aria-labelledby="homeToolTitle">
   <div class="tool-bar">
@@ -7230,6 +7233,11 @@ const firebaseConfig = {
     if (event.target === dialog) dialog.close();
   });
   dialog.addEventListener('close', () => frame.removeAttribute('src'));
+  frame.addEventListener('load', () => {
+    if (dialog.open && frame.contentDocument?.URL !== 'about:blank') {
+      frame.removeAttribute('data-loading');
+    }
+  });
   document.addEventListener('click', event => {
     clearTimeout(timer);
     const previous = pending;
@@ -7250,6 +7258,7 @@ const firebaseConfig = {
       document.getElementById('homeToolTitle').textContent = frame.title = link.textContent.trim();
       const embeddedUrl = new URL(link.href);
       embeddedUrl.searchParams.set('homeEmbed', 'tool');
+      frame.setAttribute('data-loading', '');
       frame.src = embeddedUrl.href;
       dialog.showModal();
     }, event.detail === 0 ? 0 : 350);
