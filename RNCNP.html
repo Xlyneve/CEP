@@ -2979,7 +2979,7 @@ body.right-drawer-pinned:has(#notesDrawer.expanded) {--ohcon-right-pin-width:var
             <div class="section-header">
               <div>
                 <div class="section-heading" id="consultSummaryHeading" tabindex="-1">11. Generated consultation summary</div>
-                <div class="hint">Generate, edit or paste here. Copy for Evolution uses bold-looking text characters for headings in Medtech. Switching format or generating again replaces this text.</div>
+                <div class="hint">Generate, edit or paste here. Copy for Evolution uses uppercase headings for Medtech. Switching format or generating again replaces this text.</div>
                 <label for="summaryFormat">Summary format</label>
                 <select id="summaryFormat" aria-label="Summary format">
                   <option value="standard">General consult</option>
@@ -7146,16 +7146,8 @@ const printablePatientQrSection = patientQrLinks.length ? `
 function formatEvolutionCopy(value) {
   // Preserve blank lines as two soft breaks, avoiding extra paragraph margins.
   return value.split(/\r\n?|\n/)
-    .map(line => isEvolutionHeading(line) ? toUnicodeBold(line) : line)
+    .map(line => isEvolutionHeading(line) ? line.toUpperCase().replace(/[—–]/g, '-') : line)
     .join('\u2028');
-}
-
-function toUnicodeBold(value) {
-  return value.replace(/[A-Za-z0-9]/g, char => {
-    if (char >= 'A' && char <= 'Z') return String.fromCodePoint(0x1D5D4 + char.charCodeAt(0) - 65);
-    if (char >= 'a' && char <= 'z') return String.fromCodePoint(0x1D5EE + char.charCodeAt(0) - 97);
-    return String.fromCodePoint(0x1D7EC + char.charCodeAt(0) - 48);
-  });
 }
 
 function isEvolutionHeading(line) {
