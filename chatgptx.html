@@ -1849,7 +1849,7 @@ html:root:root:root:root:root:root:root:root:root body #formatToolbar :is(#highl
   <div id="liveResults"></div>
 </div>
 
-<form id="inputArea">
+<form id="inputArea" onsubmit="return false">
   <input type="text" id="userInput" placeholder='Search…  Tip: Ctrl+L = make [[concept]] (Shift+Click Recall includes pinned)' autocomplete="off" required />
   <button type="submit" id="sendBtn">Send</button>
 </form>
@@ -2010,6 +2010,7 @@ const userInput = document.getElementById('userInput');
    Live search cache state
 ========================= */
 let notesCache = [];
+let notesLoadState = 'loading';
 let unsubscribeNotes = null;
 
 let unsubscribeDefs = null;         // defs listener
@@ -2753,12 +2754,8 @@ function updateUIForLockState() {
     stopDefsListener();
     stopConceptMediaListener();
 
-    notesCache = [];
     defsCache = {};
     conceptMediaCache = {};
-    notesDerived.clear();
-    conceptCountMap = new Map();
-    tagIndexSorted = [];
 
     clearLiveResults();
     renderHeaderLine("🔒 Please sign in to access notes.");
@@ -2954,48 +2951,48 @@ let externalSearchHandled = false;
 
 function startNotesListener() {
   if (!isUnlocked) return;
-  if (unsubscribeNotes) unsubscribeNotes();
+  stopNotesListener();
+
+  const externalParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const requestedId = externalSearchHandled ? null : externalParams.get('cepId');
+  const requestedQuery = externalSearchHandled ? '' : (externalParams.get('cepSearch') || '').trim();
+  if (requestedQuery && !userInput.value.trim()) userInput.value = requestedQuery;
+  if (!requestedId) externalSearchHandled = true;
+  let showingRequestedNote = false;
 
   unsubscribeNotes = db.collection('notes')
-    .onSnapshot((snap) => {
-      notesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    .onSnapshot({ includeMetadataChanges: true }, (snap) => {
+      // Cached hits are searchable immediately. An empty cache cannot confirm a miss.
+      const previousLoadState = notesLoadState;
+      if (!snap.metadata.fromCache) notesLoadState = 'ready';
 
-      notesCache.sort((a, b) => {
-        const ta = a.createdAt?.toMillis?.() || 0;
-        const tb = b.createdAt?.toMillis?.() || 0;
-        return tb - ta;
-      });
+      const notesChanged = snap.docChanges().length > 0;
+      if (!notesChanged && notesLoadState === previousLoadState) return;
+      if (notesChanged) {
+        notesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        notesCache.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        buildDerivedCachesFromNotes();
+      }
 
-      buildDerivedCachesFromNotes();
+      if (isEditingNote || (showingRequestedNote && !notesChanged)) return;
+      showingRequestedNote = false;
 
-      if (isEditingNote) return;
-
-      if (!externalSearchHandled) {
-        const externalParams = new URLSearchParams(location.hash.replace(/^#/, ''));
-        const requestedId = externalParams.get('cepId');
-        const requestedQuery = externalParams.get('cepSearch') || '';
-        if (requestedId || requestedQuery) {
-          externalSearchHandled = true;
-          if (requestedQuery) userInput.value = requestedQuery;
-          const requestedNote = requestedId
-            ? notesCache.find(note => note.id === requestedId)
-            : null;
-          if (requestedNote) {
-            renderLiveResults([requestedNote], requestedQuery || 'Selected note');
-            return;
-          }
-          if (requestedQuery) {
-            runLiveSearch(requestedQuery, true);
-            return;
-          }
+      const q = userInput.value.trim();
+      if (requestedId && !externalSearchHandled) {
+        const requestedNote = notesCache.find(note => note.id === requestedId);
+        if (requestedNote || notesLoadState === 'ready') externalSearchHandled = true;
+        if (requestedNote && q === requestedQuery) {
+          showingRequestedNote = true;
+          clearTimeout(liveTimer);
+          renderLiveResults([requestedNote], q || 'Selected note');
+          return;
         }
       }
 
-      const q = userInput.value.trim();
       if (q) runLiveSearch(q, true);
       else renderWelcome();
-
     }, (err) => {
+      notesLoadState = 'failed';
       console.error('Notes listener error:', err);
       showFatal('Firestore: ' + (err?.message || err));
     });
@@ -3006,7 +3003,12 @@ function stopNotesListener() {
     unsubscribeNotes();
     unsubscribeNotes = null;
   }
+  clearTimeout(liveTimer);
   notesCache = [];
+  notesDerived.clear();
+  conceptCountMap.clear();
+  tagIndexSorted = [];
+  notesLoadState = 'loading';
   clearLiveResults();
 }
 
@@ -5823,6 +5825,16 @@ function runLiveSearch(q, immediate = false) {
 
     try {
       const notes = queryNotesSync('/find ' + q);
+      if (!notes.length && notesLoadState !== 'ready') {
+        if (notesLoadState === 'failed') {
+          showFatal('Could not load notes. Reload to try again.');
+        } else {
+          clearLiveResults();
+          renderHeaderLine('Loading notes…');
+          liveResults.firstElementChild.setAttribute('role', 'status');
+        }
+        return;
+      }
       renderLiveResults(notes, q);
     } catch (e) {
       console.error(e);
