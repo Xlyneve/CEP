@@ -6517,24 +6517,16 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
 
     const positionSection = section => {
       const margin = 8;
-      const heading = section.heading.getBoundingClientRect();
       // Trim only the glass surround; preserve the existing card area and wrapping.
       const outerGutter = Math.min(96, Math.max(24, (document.documentElement.clientWidth - 320) / 2));
       const gutter = Math.round(outerGutter * .75);
       const trim = outerGutter - gutter;
       const outerWidth = Math.min(document.documentElement.clientWidth - margin * 2,
-        Math.max(240, main.clientWidth - (parseFloat(getComputedStyle(section.group).marginRight) || 0)) + outerGutter * 2);
-      const width = outerWidth - trim * 2;
-      const viewportHeight = Math.min(innerHeight, window.visualViewport?.height || innerHeight);
-      const top = Math.max(margin, Math.min(heading.bottom + 8 - outerGutter, viewportHeight - margin - Math.min(200, viewportHeight - margin * 2))) + trim;
-      const left = Math.max(margin, Math.min(heading.left - outerGutter, document.documentElement.clientWidth - outerWidth - margin)) + trim;
+        Math.max(240, main.clientWidth) + outerGutter * 2);
       section.group.style.setProperty('--dashboard-panel-gutter', gutter + 'px');
       // Keep the surround symmetric even when a theme gives card groups bottom padding.
       section.group.style.setProperty('padding', gutter + 'px', 'important');
-      section.group.style.setProperty('--dashboard-panel-left', left + 'px');
-      section.group.style.setProperty('--dashboard-panel-top', top + 'px');
-      section.group.style.setProperty('--dashboard-panel-width', width + 'px');
-      section.group.style.setProperty('--dashboard-panel-height', Math.max(80, viewportHeight - top - margin - trim) + 'px');
+      section.group.style.setProperty('--dashboard-panel-width', (outerWidth - trim * 2) + 'px');
       // Fallback for browsers without top-layer popovers.
       const pinLayers = [...document.querySelectorAll('.cep-home-pin')].map(pin => Number(getComputedStyle(pin).zIndex) || 0);
       section.group.style.zIndex = String(Math.max(15020, ...pinLayers) + 1);
@@ -6546,7 +6538,6 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
       });
     };
     window.addEventListener('resize', positionForegroundSections, { passive: true });
-    window.addEventListener('scroll', positionForegroundSections, { passive: true });
     window.visualViewport?.addEventListener('resize', positionForegroundSections, { passive: true });
 
     const scheduleSectionCollapse = name => {
