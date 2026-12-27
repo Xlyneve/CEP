@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RNCNP • Word-style copy</title>
+<style>body{max-width:500px;margin:9vh auto;padding:24px;color:#163b32;background:#f2f6f4;font:17px/1.55 system-ui}article{padding:26px;background:white;border:1px solid #ccdcd3;border-radius:12px}button{background:#10604f;color:white;border:none;padding:15px 24px;font:bold 17px system-ui;border-radius:8px;margin-top:22px;cursor:pointer}small{letter-spacing:2px}</style>
+<small>RNCNP / SAMPLE ONLY</small><h1>Word-style copy</h1>
+<p>Paste into a Medtech test field. Look for two bold headings and regular text below each one.</p>
+<article id="sample"><b>Assessment:</b><br>Sample only<br><br><b>Plan:</b><br>Check formatting</article>
+<button id="copy">Copy for Medtech</button>
+<p role="status" id="status"></p>
+<script>
+const lines=['Assessment:', 'Sample only', '', 'Plan:', 'Check formatting'];
+const font="font-family:Tahoma,sans-serif;font-size:8pt;color:#000000";
+const html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body><!--StartFragment--><div class="WordSection1">'+lines.map(line=>{
+ const bold=line.endsWith(':');
+ const text=bold?'<b style="font-weight:700;mso-bidi-font-weight:bold">'+line+'</b>':line||'<o:p>&nbsp;</o:p>';
+ return '<p class="MsoNormal" style="margin:0pt;line-height:normal;'+font+'"><span style="'+font+'">'+text+'</span></p>';
+}).join('')+'</div><!--EndFragment--></body></html>';
+document.getElementById('copy').onclick=()=>{
+ const selection=window.getSelection();
+ const range=document.createRange();
+ range.selectNodeContents(document.getElementById('sample'));
+ selection.removeAllRanges();
+ selection.addRange(range);
+ let wrote=false,ok=false;
+ function write(event){
+  if(!event.clipboardData)return;
+  event.clipboardData.setData('text/plain',lines.join('\r\n'));
+  event.clipboardData.setData('text/html',html);
+  event.preventDefault();
+  wrote=true;
+ }
+ document.addEventListener('copy',write);
+ try{ok=document.execCommand('copy') && wrote;}
+ catch{ok=false;}
+ finally{document.removeEventListener('copy',write);selection.removeAllRanges();}
+ document.getElementById('status').textContent=ok?'Copy requested. Paste with Ctrl+V and check the headings.':'Copy blocked or unconfirmed. Do not paste.';
+};
+</script></html>
