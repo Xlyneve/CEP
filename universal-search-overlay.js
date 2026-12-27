@@ -1426,11 +1426,16 @@ export function renderClinicalSearchPins(container, entries, { navigate } = {}) 
       html:root:root:root body .cep-clinical-search-pins { grid-column:1/-1; min-width:0; width:100%; margin:0 0 16px; }
       html:root:root:root body .cep-clinical-search-pins-heading { margin:0 0 8px; font-size:12px; font-weight:600; color:var(--theme-ink,inherit); }
       html:root:root:root body .cep-clinical-search-pins-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-      html:root:root:root body .cep-pin-scroll-controls:not([hidden]) { display:flex; gap:6px; }
-      html:root:root:root body .cep-pin-scroll-controls button { display:grid; place-items:center; width:34px; height:34px; padding:0; margin:0; border-radius:50%; color:inherit; background:transparent; border:1px solid currentColor; font:22px/1 system-ui; cursor:pointer; }
-      html:root:root:root body .cep-pin-scroll-controls button:disabled { opacity:.32; cursor:default; }
-      html:root:root:root body .cep-pin-scroll-controls button:enabled:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
-      html:root:root:root body .cep-clinical-search-pins-row { display:flex; box-sizing:border-box; width:100%; min-width:0; flex-wrap:nowrap; gap:10px; overflow-x:auto; padding:5px 7px 12px; align-items:stretch; }
+      html:root:root:root body .cep-pin-scroll-controls { display:flex; align-items:flex-start; min-width:0; width:100%; }
+      html:root:root:root body .cep-pin-scroll-controls > button:not([hidden]) {
+        display:grid; place-items:center; flex:0 0 26px; width:26px; min-width:0; height:95px;
+        margin:5px 0 0; padding:0; border:0; border-radius:8px; color:var(--theme-ink,inherit);
+        background:color-mix(in srgb,currentColor 5%,transparent); font:300 28px/1 system-ui; cursor:pointer;
+      }
+      html:root:root:root body .cep-pin-scroll-controls > button[hidden] { display:none !important; }
+      html:root:root:root body .cep-pin-scroll-controls > button:disabled { opacity:.32; cursor:default; }
+      html:root:root:root body .cep-pin-scroll-controls > button:enabled:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
+      html:root:root:root body .cep-clinical-search-pins-row { display:flex; flex:1 1 0%; box-sizing:border-box; width:100%; min-width:0; flex-wrap:nowrap; gap:10px; overflow-x:auto; padding:5px 7px 12px; align-items:stretch; }
       html:root:root:root:root:root:root:root body .cep-clinical-search-pin { display:block !important; flex:0 0 165px; width:165px !important; min-width:0 !important; max-width:165px !important; height:95px !important; min-height:0 !important; margin:0 !important; text-decoration:none; cursor:pointer; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
       html:root:root:root:root:root:root:root body .cep-clinical-search-pin .cep-source-surface { box-sizing:border-box !important; height:95px !important; min-height:0 !important; padding:10px !important; overflow:hidden !important; }
       html:root:root:root:root:root:root:root body .cep-clinical-search-pin .cep-source-note-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:12px !important; line-height:1.3 !important; font-weight:600 !important; margin:0 0 5px !important; }
@@ -1457,7 +1462,7 @@ export function renderClinicalSearchPins(container, entries, { navigate } = {}) 
     installClinicalPinHold(card,entry,interactions.cancelPendingCopy);
     row.append(card);
   }
-  const controls = document.createElement('span');
+  const controls = document.createElement('div');
   controls.className = 'cep-pin-scroll-controls';
   function arrow(direction, label) {
     const button = document.createElement('button');
@@ -1472,25 +1477,28 @@ export function renderClinicalSearchPins(container, entries, { navigate } = {}) 
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
       });
     });
-    controls.append(button);
     return button;
   }
   const previous = arrow(-1, 'Previous pinned note');
   const next = arrow(1, 'Next pinned note');
-  heading.append(controls);
+  controls.append(previous, row, next);
   function updateArrows() {
     const limit = row.scrollWidth - row.clientWidth;
-    controls.hidden = limit <= 1;
+    // Measure against the full width so the buttons never cause their own overflow.
+    previous.hidden = next.hidden = row.scrollWidth <= controls.clientWidth + 1;
     previous.disabled = row.scrollLeft <= 1;
     next.disabled = row.scrollLeft >= limit - 1;
   }
   row.addEventListener('scroll', updateArrows, {passive:true});
-  section.append(heading,row);
+  section.append(heading,controls);
   container.prepend(section);
   updateArrows();
   // Home builds search results offscreen before inserting them.
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateArrows).observe(row);
-  else requestAnimationFrame(updateArrows);
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(updateArrows);
+    observer.observe(controls);
+    observer.observe(row);
+  } else requestAnimationFrame(updateArrows);
   return section;
 }
 
