@@ -1946,6 +1946,7 @@ html:root:root:root:root:root:root:root:root:root body #formatToolbar :is(#highl
 
 <script type="module">
 import { chooseNoteTableHeader, createNoteTable, normalizeNoteTable, addNoteTableColumn, removeNoteTableColumn, addNoteTableRow, removeNoteTableRow } from "./note-tables.js?v=20261021-1";
+import { readPersistentSearchCache, writePersistentSearchCache, removePersistentSearchCache } from './persistent-search-cache.js?v=1';
 /* =========================
    Firebase init
 ========================= */
@@ -2011,6 +2012,7 @@ const userInput = document.getElementById('userInput');
 ========================= */
 let notesCache = [];
 let notesLoadState = 'loading';
+let notesLoadTimer;
 let unsubscribeNotes = null;
 
 let unsubscribeDefs = null;         // defs listener
@@ -2878,7 +2880,7 @@ function buildDerivedCachesFromNotes() {
     const plainText = htmlToText(cleanedHtml);
     const textNorm = normalizeText(plainText);
 
-    const tags = extractTagsFromHtml(cleanedHtml);
+    const tags = extractTagsFromText(plainText);
 
     for (const t of tags) tagMap.set(t, (tagMap.get(t) || 0) + 1);
 
@@ -2948,6 +2950,9 @@ function deLinkifyConceptAnchors(html) {
    Notes listener (FIXED: no defs listener here)
 ========================= */
 let externalSearchHandled = false;
+const notesSearchCacheKey = uid => `xgpt:${uid}:v1:notes:chatgptx:v1`;
+const noteCreatedAtMs = note => note.createdAt?.toMillis?.() || note.createdAt?.getTime?.() || 0;
+
 
 function startNotesListener() {
   if (!isUnlocked) return;
@@ -2959,43 +2964,81 @@ function startNotesListener() {
   if (requestedQuery && !userInput.value.trim()) userInput.value = requestedQuery;
   if (!requestedId) externalSearchHandled = true;
   let showingRequestedNote = false;
+  let showingDiskNotes = false;
 
-  unsubscribeNotes = db.collection('notes')
-    .onSnapshot({ includeMetadataChanges: true }, (snap) => {
-      // Cached hits are searchable immediately. An empty cache cannot confirm a miss.
-      const previousLoadState = notesLoadState;
-      if (!snap.metadata.fromCache) notesLoadState = 'ready';
+  const uid = currentUser?.uid;
+  const cacheKey = uid && notesSearchCacheKey(uid);
 
-      const notesChanged = snap.docChanges().length > 0;
-      if (!notesChanged && notesLoadState === previousLoadState) return;
+  const updateResults = notesChanged => {
+    if (isEditingNote || (showingRequestedNote && !notesChanged)) return;
+    showingRequestedNote = false;
+    const q = userInput.value.trim();
+    if (requestedId && !externalSearchHandled) {
+      const requestedNote = notesCache.find(note => note.id === requestedId);
+      if (requestedNote || notesLoadState === 'ready') externalSearchHandled = true;
+      if (requestedNote && q === requestedQuery) {
+        showingRequestedNote = true;
+        clearTimeout(liveTimer);
+        renderLiveResults([requestedNote], q || 'Selected note');
+        return;
+      }
+    }
+    if (q) runLiveSearch(q, true);
+    else renderWelcome();
+  };
+
+  const unsubscribe = db.collection('notes')
+    .onSnapshot({ includeMetadataChanges: true }, snap => {
+      const notesChanged = snap.docChanges().length > 0 || (showingDiskNotes && !snap.metadata.fromCache);
+      if (snap.metadata.fromCache && !notesChanged) return;
+      const firstServerSnapshot = !snap.metadata.fromCache && notesLoadState !== 'ready';
+      if (!notesChanged && !firstServerSnapshot) return;
+      if (!snap.metadata.fromCache) {
+        notesLoadState = 'ready';
+        clearTimeout(notesLoadTimer);
+      }
       if (notesChanged) {
+        // Replace provisional disk results even if the first server snapshot is empty.
+        showingDiskNotes = false;
         notesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        notesCache.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        notesCache.sort((a, b) => noteCreatedAtMs(b) - noteCreatedAtMs(a));
         buildDerivedCachesFromNotes();
       }
 
-      if (isEditingNote || (showingRequestedNote && !notesChanged)) return;
-      showingRequestedNote = false;
-
-      const q = userInput.value.trim();
-      if (requestedId && !externalSearchHandled) {
-        const requestedNote = notesCache.find(note => note.id === requestedId);
-        if (requestedNote || notesLoadState === 'ready') externalSearchHandled = true;
-        if (requestedNote && q === requestedQuery) {
-          showingRequestedNote = true;
-          clearTimeout(liveTimer);
-          renderLiveResults([requestedNote], q || 'Selected note');
-          return;
-        }
+      if (cacheKey && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+        const records = notesCache.map(({id, content, createdAt, pinned}) => ({id, content, createdAt, pinned}));
+        void writePersistentSearchCache(cacheKey, records);
       }
-
-      if (q) runLiveSearch(q, true);
-      else renderWelcome();
-    }, (err) => {
+      updateResults(notesChanged);
+    }, err => {
+      clearTimeout(notesLoadTimer);
       notesLoadState = 'failed';
+      if (err?.code === 'permission-denied' || err?.code === 'unauthenticated') {
+        notesCache = [];
+        buildDerivedCachesFromNotes();
+      }
       console.error('Notes listener error:', err);
       showFatal('Firestore: ' + (err?.message || err));
     });
+  unsubscribeNotes = unsubscribe;
+
+  if (cacheKey) {
+    void readPersistentSearchCache(cacheKey).then(records => {
+      if (unsubscribeNotes !== unsubscribe || currentUser?.uid !== uid ||
+          notesLoadState === 'ready' || notesLoadState === 'failed' || notesCache.length ||
+          !Array.isArray(records) || !records.length) return;
+      showingDiskNotes = true;
+      notesCache = records;
+      buildDerivedCachesFromNotes();
+      updateResults(true);
+    });
+  }
+
+  notesLoadTimer = setTimeout(() => {
+    if (notesLoadState !== 'loading') return;
+    notesLoadState = 'slow';
+    if (userInput.value.trim() && !isEditingNote && !showingRequestedNote) updateResults(false);
+  }, 8000);
 }
 
 function stopNotesListener() {
@@ -3004,6 +3047,7 @@ function stopNotesListener() {
     unsubscribeNotes = null;
   }
   clearTimeout(liveTimer);
+  clearTimeout(notesLoadTimer);
   notesCache = [];
   notesDerived.clear();
   conceptCountMap.clear();
@@ -3630,7 +3674,10 @@ function normalizeTag(s) {
 }
 
 function extractTagsFromHtml(html) {
-  const text = htmlToText(html || '');
+  return extractTagsFromText(htmlToText(html || ''));
+}
+
+function extractTagsFromText(text) {
   const re = /(?:^|\s)#([a-zA-Z0-9_][a-zA-Z0-9_-]*)/g;
   const tags = [];
   let m;
@@ -3821,9 +3868,7 @@ function queryNotesSync(rawQuery) {
   results.sort((a, b) => {
     const s = b.score - a.score;
     if (s !== 0) return s;
-    const ta = a.createdAt?.toMillis?.() || 0;
-    const tb = b.createdAt?.toMillis?.() || 0;
-    return tb - ta;
+    return noteCreatedAtMs(b) - noteCreatedAtMs(a);
   });
 
   return results.slice(0, 30).map(result => ({
@@ -5830,7 +5875,9 @@ function runLiveSearch(q, immediate = false) {
           showFatal('Could not load notes. Reload to try again.');
         } else {
           clearLiveResults();
-          renderHeaderLine('Loading notes…');
+          renderHeaderLine(notesLoadState === 'slow'
+            ? 'Still syncing notes. Results will update automatically.'
+            : 'Loading notes…');
           liveResults.firstElementChild.setAttribute('role', 'status');
         }
         return;
@@ -6075,12 +6122,19 @@ const openXgptAuthorization = () => {
 unlockBtn.onclick = openXgptAuthorization;
 
 lockBtn.onclick = async () => {
+  const uid = currentUser?.uid;
+  stopNotesListener();
+  if (uid) {
+    window.invalidateCepSearchCache?.('xgpt:notes');
+    void removePersistentSearchCache(notesSearchCacheKey(uid));
+  }
   try {
     await auth.signOut();
     lockSection.style.display = 'none';
   } catch (err) {
     console.error(err);
     lockInfo.textContent = "Sign out failed";
+    startNotesListener();
   }
 };
 
