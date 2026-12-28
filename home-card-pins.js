@@ -590,10 +590,10 @@
     handle.addEventListener('mousedown',begin);
     handle.addEventListener('dragstart',event=>event.preventDefault());
   }
-  async function editNotebookPin(key,button){
+  async function editNotebookPin(key,content){
     const pin=pins.get(key);
-    if(!pin || pin.missing || pin.collection!=='notebookNotes')return;
-    button.disabled=true;
+    if(content.hasAttribute("aria-busy") || !pin || pin.missing || pin.collection!=='notebookNotes')return;
+    content.setAttribute('aria-busy','true');
     try{
       const [{db,fs},{historyFor}]=await Promise.all([
         store(),import('./record-history.js?v=2'),
@@ -602,7 +602,7 @@
       const ref=fs.doc(db,'notebookNotes',pin.sourceId);
       const snapshot=await fs.getDocFromServer(ref);
       if(!snapshot.exists())return message('This note has been deleted.');
-      if(!button.isConnected)return;
+      if(!content.isConnected)return;
       const note=snapshot.data();
       const dialog=document.createElement('dialog');
       dialog.setAttribute('aria-label','Edit pinned note');
@@ -645,7 +645,7 @@
       dialog.showModal();
       editor.focus();
     }catch(err){message('Could not open note. '+err.message);}
-    finally{button.disabled=false;}
+    finally{content.removeAttribute('aria-busy');}
   }
   function render() {
     renderQueued=false;if(!home||!canRender())return;
@@ -665,22 +665,33 @@
           widget.style.height=Math.min(innerHeight-8,Math.max(40,widget.offsetHeight+(event.key==='ArrowDown'?10:event.key==='ArrowUp'?-10:0)))+'px';saveLayout(pin.key,widget);
         });
         if(pin.collection==='notebookNotes'){
-          const edit=document.createElement('button');
-          edit.type='button';
-          edit.title='Edit pinned note';
-          edit.setAttribute('aria-label',edit.title);
-          edit.textContent='✎';
-          edit.style.cssText='position:absolute;bottom:2px;left:2px;z-index:7;width:28px;height:28px;padding:0;border-radius:50%;cursor:pointer';
-          edit.onclick=event=>{event.stopPropagation();void editNotebookPin(pin.key,edit);};
-          widget.append(edit);
-          widget._edit=edit;
+          content.tabIndex=0;
+          content.setAttribute('aria-description','Shift-click, press Enter or double-tap to edit this note.');
+          let lastTap=null;
+          content.addEventListener('click',event=>{
+            if(event.button!==0||event.target.closest('a,button,input,textarea,select,[data-concept],[contenteditable="true"]'))return;
+            if(event.pointerType==='touch'&&!event.shiftKey){
+              const prev=lastTap;
+              lastTap=event;
+              if(!prev||event.timeStamp-prev.timeStamp>400||Math.hypot(event.clientX-prev.clientX,event.clientY-prev.clientY)>25)return;
+              lastTap=null;
+            }else if(!event.shiftKey)return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            void editNotebookPin(pin.key,content);
+          },true);
+          content.addEventListener('keydown',event=>{
+            if(event.target!==content||event.key!=='Enter'||event.repeat)return;
+            event.preventDefault();
+            event.stopPropagation();
+            void editNotebookPin(pin.key,content);
+          });
         }
         document.body.append(widget);
         place(widget,layout()[device()+':'+pin.key],index);widgets.set(pin.key,widget);
         let timer;widget._resize=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{updatePinOverflow(widget);},180);});widget._resize.observe(widget);
         widget.addEventListener('pointerdown',()=>widget.style.zIndex=String(++layer),{passive:true});
       }
-      if(widget._edit)widget._edit.hidden=!!pin.missing;
       if(widget._entry!==pin.entry){paint(widget,pin);widget._entry=pin.entry;}
     });
     syncMobilePins();
