@@ -61,6 +61,48 @@ function ConvertTo-MedtechRtf([string]$text, [bool]$soap = $false) {
   return $builder.ToString()
 }
 
+function ConvertTo-ClinicalRtf([string]$text, [string]$html) {
+  $bold = [bool[]]::new($text.Length)
+  $cursor = 0
+  foreach ($match in [regex]::Matches($html, '(?is)<span\b(?=[^>]*(?:data-ohcon-bold="1"|font-weight:\s*(?:bold|[6-9]00)))[^>]*>(.*?)</span>')) {
+    $fragment = [regex]::Replace($match.Groups[1].Value, '<[^>]+>', '')
+    $fragment = [System.Net.WebUtility]::HtmlDecode($fragment).Replace([char]0xA0, ' ')
+    if (-not $fragment) { continue }
+    $index = $text.IndexOf($fragment, $cursor, [StringComparison]::Ordinal)
+    if ($index -lt 0) { continue }
+    for ($offset = 0; $offset -lt $fragment.Length; $offset++) { $bold[$index + $offset] = $true }
+    $cursor = $index + $fragment.Length
+  }
+
+  $builder = [System.Text.StringBuilder]::new()
+  [void]$builder.Append('{\rtf1\ansi\deff0{\fonttbl{\f0 Tahoma;}}{\colortbl;\red122\green58\blue220;}\uc1\f0\fs16\cf1\b0 ')
+  $wasBold = $false
+  for ($index = 0; $index -lt $text.Length; $index++) {
+    $isBold = $bold[$index]
+    if ($isBold -ne $wasBold) {
+      [void]$builder.Append($(if ($isBold) { '\b ' } else { '\b0 ' }))
+      $wasBold = $isBold
+    }
+    $char = $text[$index]
+    $code = [int]$char
+    if ($char -eq "`r" -or $char -eq "`n" -or $code -eq 0x2028) {
+      if ($char -eq "`r" -and $index + 1 -lt $text.Length -and $text[$index + 1] -eq "`n") { $index++ }
+      [void]$builder.Append('\line ')
+    } elseif ($char -eq '\' -or $char -eq '{' -or $char -eq '}') {
+      [void]$builder.Append('\').Append($char)
+    } elseif ($char -eq "`t") {
+      [void]$builder.Append('\tab ')
+    } elseif ($code -gt 127) {
+      if ($code -gt 32767) { $code -= 65536 }
+      [void]$builder.Append("\u$code`?")
+    } else {
+      [void]$builder.Append($char)
+    }
+  }
+  [void]$builder.Append('}')
+  return $builder.ToString()
+}
+
 if ($SelfTest) {
   $sample = "S $([char]0x2014) Subjective$([char]0x2028)Allergies:$([char]0x2028)Normal text$([char]0x2028)Assessment:"
   $result = ConvertTo-MedtechRtf $sample
@@ -73,6 +115,15 @@ if ($SelfTest) {
   if ($soapResult -notmatch 'Tahoma' -or $soapResult -notmatch '\\fs16\\cf1' -or
       $soapResult -notmatch '\\red107\\green63\\blue160' -or $soapResult -notmatch '\\b S ') {
     throw 'SOAP RTF conversion self-test failed.'
+  }
+  $clinical = ConvertTo-ClinicalRtf 'Normal bold & clear end' '<div data-ohcon-clinical-copy="1"><span>Normal </span><span data-ohcon-bold="1">bold &amp; clear</span><span> end</span></div>'
+  if ($clinical -notmatch 'Tahoma' -or $clinical -notmatch '\\red122\\green58\\blue220' -or
+      $clinical -notmatch '\\fs16\\cf1\\b0' -or $clinical -notmatch '\\b bold & clear\\b0') {
+    throw 'Clinical Notes RTF conversion self-test failed.'
+  }
+  $card = ConvertTo-ClinicalRtf 'Loratadine (Haylor) 1mg/1ml XX mls given PO at' '<span style="font-weight: 700;"><span style="font-family: Tahoma;">Loratadine (Haylor) 1mg/1ml</span></span><span> XX mls given PO at</span>'
+  if ($card -notmatch '\\b Loratadine \(Haylor\) 1mg/1ml\\b0  XX mls given PO at') {
+    throw 'Clinical Notes card bold self-test failed.'
   }
   Write-Output 'RTF conversion self-test passed.'
   return
@@ -95,11 +146,15 @@ try {
       if (-not $html.Contains('data-ohcon-medtech-copy="1"')) { continue }
       $plain = [string]$clipboard.GetData([System.Windows.Forms.DataFormats]::UnicodeText)
       if ([string]::IsNullOrWhiteSpace($plain)) { continue }
-      $encodedRtf = [regex]::Match($html, 'data-ohcon-rtf="([A-Za-z0-9+/=]+)"')
-      if ($encodedRtf.Success) {
-        $rich = [System.Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($encodedRtf.Groups[1].Value))
+      if ($html.Contains('data-ohcon-clinical-copy="1"')) {
+        $rich = ConvertTo-ClinicalRtf $plain $html
       } else {
-        $rich = ConvertTo-MedtechRtf $plain ($html.Contains('data-ohcon-summary-format="soap"'))
+        $encodedRtf = [regex]::Match($html, 'data-ohcon-rtf="([A-Za-z0-9+/=]+)"')
+        if ($encodedRtf.Success) {
+          $rich = [System.Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($encodedRtf.Groups[1].Value))
+        } else {
+          $rich = ConvertTo-MedtechRtf $plain ($html.Contains('data-ohcon-summary-format="soap"'))
+        }
       }
       $replacement = [System.Windows.Forms.DataObject]::new()
       $replacement.SetData([System.Windows.Forms.DataFormats]::Rtf, $rich)

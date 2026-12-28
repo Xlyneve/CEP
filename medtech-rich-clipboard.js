@@ -3,6 +3,13 @@
   if (window.CEPMedtechRichClipboard) return;
   const blocks = new Set(['DIV','P','LI','UL','OL','BLOCKQUOTE','PRE','H1','H2','H3','H4','H5','H6','SECTION']);
   const ignored = 'script,style,button,input,textarea,select,svg,.email-copy-status,.copy-feedback-layer,.cep-table-preview-footer';
+  function elementBold(element, inherited) {
+    const weight = element.style.fontWeight;
+    const numeric = Number.parseInt(weight, 10);
+    if (weight === 'normal' || (Number.isFinite(numeric) && numeric < 600)) return false;
+    if (weight === 'bold' || (Number.isFinite(numeric) && numeric >= 600)) return true;
+    return inherited || element.matches('b,strong,h1,h2,h3,h4,h5,h6');
+  }
 
   function prepare(html) {
     const template = document.createElement('template');
@@ -20,8 +27,7 @@
         if (node.nodeType === Node.TEXT_NODE) { append(node.nodeValue, inheritedBold); continue; }
         if (node.nodeType !== Node.ELEMENT_NODE || node.matches(ignored)) continue;
         if (node.tagName === 'BR') { append('\n', false); continue; }
-        const weight = node.style.fontWeight;
-        const bold = inheritedBold || node.matches('b,strong,h1,h2,h3,h4,h5,h6') || weight === 'bold' || Number.parseInt(weight, 10) >= 600;
+        const bold = elementBold(node, inheritedBold);
         if (node.tagName === 'TABLE') {
           if (value() && !value().endsWith('\n')) newline();
           [...node.rows].forEach((row, rowIndex) => {
@@ -78,15 +84,19 @@
     while (walker.nextNode()) if (walker.currentNode.nodeValue.trim()) textNodes.push(walker.currentNode);
     for (const node of textNodes) {
       if (node.parentElement?.matches(ignored)) continue;
+      const ancestors = [];
+      for (let element = node.parentElement; element; element = element.parentElement) ancestors.unshift(element);
+      const bold = ancestors.reduce((value, element) => elementBold(element, value), false);
       const span = document.createElement('span');
       span.style.fontFamily = 'Tahoma';
       span.style.fontSize = '8pt';
       span.style.color = '#7a3adc';
+      if (bold) span.dataset.ohconBold = '1';
       node.replaceWith(span);
       span.append(node);
     }
     // Older helpers use this format marker when clipboard HTML omits the RTF payload.
-    return { plain, html: `<div data-ohcon-medtech-copy="1" data-ohcon-summary-format="soap" data-ohcon-rtf="${encoded}" style="font-family:Tahoma;font-size:8pt;font-weight:400;color:#7a3adc">${template.innerHTML}</div>` };
+    return { plain, html: `<div data-ohcon-medtech-copy="1" data-ohcon-clinical-copy="1" data-ohcon-summary-format="soap" data-ohcon-rtf="${encoded}" style="font-family:Tahoma;font-size:8pt;font-weight:400;color:#7a3adc">${template.innerHTML}</div>` };
   }
   window.CEPMedtechRichClipboard = Object.freeze({ prepare });
 })();
