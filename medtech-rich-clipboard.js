@@ -85,7 +85,8 @@
       node.replaceWith(span);
       span.append(node);
     }
-    return { plain, html: `<div data-ohcon-medtech-copy="1" data-ohcon-rtf="${encoded}" style="font-family:Tahoma;font-size:8pt;font-weight:400;color:#7a3adc">${template.innerHTML}</div>` };
+    // Older helpers use this format marker when clipboard HTML omits the RTF payload.
+    return { plain, html: `<div data-ohcon-medtech-copy="1" data-ohcon-summary-format="soap" data-ohcon-rtf="${encoded}" style="font-family:Tahoma;font-size:8pt;font-weight:400;color:#7a3adc">${template.innerHTML}</div>` };
   }
   window.CEPMedtechRichClipboard = Object.freeze({ prepare });
 })();
