@@ -7,7 +7,7 @@ export {
   readPersistentSearchCache, writePersistentSearchCache, invalidatePersistentSearchCache
 } from './persistent-search-cache.js?v=1';
 import './note-clipboard-text.js?v=1';
-import './medtech-rich-clipboard.js?v=4';
+import './medtech-rich-clipboard.js?v=5';
 import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
 import './note-timestamps.js?v=20261104-1';
 import * as searchWork from './search-scheduler.js?v=20261102-1';
@@ -1225,17 +1225,14 @@ function prepareSearchClipboard(copyText, copyHtml) {
   }
   const clinical = doc && doc.querySelector('[data-cep-clinical-clipboard="true"]');
   return {
+    clinical: Boolean(clinical),
     plainText: clinical ? richNoteToClinicalText(copyHtml) : copyHtml ? CEPNoteClipboardText.read(copyHtml) : String(copyText || '').trim(),
     safeHtml: copyHtml && window.CEPSecurity?.sanitizeHTML ? window.CEPSecurity.sanitizeHTML(String(copyHtml)) : ''
   };
 }
 async function writeSearchClipboard(copyText, copyHtml, prepared) {
-  let { plainText, safeHtml, recall } = prepared || prepareSearchClipboard(copyText, copyHtml);
-  if (safeHtml && safeHtml.includes('data-cep-clinical-clipboard="true"')) {
-    const rich = window.CEPMedtechRichClipboard.prepare(safeHtml);
-    plainText = rich.plain || plainText;
-    safeHtml = rich.html;
-  }
+  let { plainText, safeHtml, recall, clinical } = prepared || prepareSearchClipboard(copyText, copyHtml);
+  if (clinical) return window.CEPMedtechRichClipboard.write(plainText);
   if (recall && navigator.clipboard?.writeText) {
     try { await navigator.clipboard.writeText(plainText); return; }
     catch (_) { /* Fall back to the copy event if permissions prevent writing. */ }

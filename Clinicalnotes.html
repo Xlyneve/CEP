@@ -856,7 +856,7 @@ body::after {
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261002-1" defer></script>
 <script src="note-clipboard-text.js?v=1"></script>
-<script src="medtech-rich-clipboard.js?v=4"></script>
+<script src="medtech-rich-clipboard.js?v=5"></script>
 </head>
 <body>
 
@@ -1076,61 +1076,6 @@ function renderNotes() {
 }
 
 // Match the Medtech typography used for SOAP summaries in RNCNP.
-function clipboardNoteHTML(source, selectionRange) {
-  const clone = source.cloneNode(true);
-  const originals = [source, ...source.querySelectorAll('*')];
-  const copies = [clone, ...clone.querySelectorAll('*')];
-  originals.forEach((element, index) => {
-    const computed = getComputedStyle(element);
-    const copy = copies[index];
-    copy.style.fontWeight = Number(computed.fontWeight) >= 600 ? '700' : '400';
-    copy.style.fontStyle = computed.fontStyle;
-    for (const property of ['font-family', 'font-size', 'color']) copy.style.removeProperty(property);
-    for (const attribute of ['face', 'size', 'color']) copy.removeAttribute(attribute);
-  });
-
-  const emphasis = ['fontWeight', 'fontStyle'];
-  let output = clone;
-  if (selectionRange) {
-    // Apply the selection to the formatted clone so partial bold or italic text keeps its styling.
-    const copiedNode = node => {
-      const indexes = [];
-      for (let current = node; current !== source; current = current.parentNode) {
-        indexes.push(Array.prototype.indexOf.call(current.parentNode.childNodes, current));
-      }
-      return indexes.reverse().reduce((parent, index) => parent.childNodes[index], clone);
-    };
-    const range = document.createRange();
-    range.setStart(copiedNode(selectionRange.startContainer), selectionRange.startOffset);
-    range.setEnd(copiedNode(selectionRange.endContainer), selectionRange.endOffset);
-    const common = range.commonAncestorContainer;
-    const format = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
-    output = document.createElement('div');
-    for (const property of emphasis) {
-      output.style[property] = format.style[property];
-    }
-    output.append(range.cloneContents());
-  }
-  // Some paste targets drop block-level font styles, so apply them to the text runs.
-  const walker = document.createTreeWalker(output, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
-  while (walker.nextNode()) {
-    if (walker.currentNode.nodeValue.trim()) textNodes.push(walker.currentNode);
-  }
-  for (const text of textNodes) {
-    const span = document.createElement('span');
-    span.style.fontFamily = 'Tahoma';
-    span.style.fontSize = '8pt';
-    span.style.color = '#7a3adc';
-    for (const property of emphasis) span.style[property] = text.parentElement.style[property];
-    text.replaceWith(span);
-    span.appendChild(text);
-  }
-
-  output.dataset.ohconMedtechCopy = '1';
-  return output.outerHTML;
-}
-
 document.addEventListener('copy', event => {
   if (event.defaultPrevented || !event.clipboardData) return;
   const selection = window.getSelection();
@@ -1140,48 +1085,11 @@ document.addEventListener('copy', event => {
   const element = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
   const source = element?.closest('.note-content, .pinned-note-preview');
   if (!source || source.closest('.is-editing')) return;
-  const prepared = CEPMedtechRichClipboard.prepare(clipboardNoteHTML(source, range));
+  const prepared = CEPMedtechRichClipboard.prepare(CEPNoteClipboardText.read(range.cloneContents(), {tableSeparator:' '}));
   event.clipboardData.setData('text/plain', prepared.plain);
   event.clipboardData.setData('text/html', prepared.html);
   event.preventDefault();
 });
-
-async function copyRichNote(htmlContent, plainContent) {
-  const prepared = CEPMedtechRichClipboard.prepare(htmlContent);
-  const html = prepared.html;
-  const text = prepared.plain || String(plainContent || '');
-  // Use the native copy event while the card click is still a user gesture.
-  // Some managed browsers reject asynchronous rich ClipboardItem writes.
-  if (typeof document.execCommand === 'function') {
-    let copied = false;
-    const onCopy = event => {
-      if (!event.clipboardData) return;
-      event.clipboardData.setData('text/plain', text);
-      event.clipboardData.setData('text/html', html);
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      copied = true;
-    };
-    document.addEventListener('copy', onCopy, true);
-    try { if (document.execCommand('copy') && copied) return; }
-    catch (error) { console.warn('Native rich copy was unavailable.', error); }
-    finally { document.removeEventListener('copy', onCopy, true); }
-  }
-  if (navigator.clipboard?.write && window.ClipboardItem) {
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/html': new Blob([html], { type: 'text/html' }),
-          'text/plain': new Blob([text], { type: 'text/plain' })
-        })
-      ]);
-      return;
-    } catch (error) {
-      console.warn('Rich clipboard copy was unavailable; using plain text.', error);
-    }
-  }
-  await navigator.clipboard.writeText(text);
-}
 
 function richNoteToClinicalText(htmlContent) { return CEPNoteClipboardText.read(htmlContent, {tableSeparator:' '}); }
 
@@ -1231,7 +1139,7 @@ function renderPinnedNotes() {
   if (PINNED_EDIT_MODE) return;
 
   const plainContent = richNoteToClinicalText(tmp.innerHTML);
-  await copyRichNote(clipboardNoteHTML(preview), plainContent);
+  await CEPMedtechRichClipboard.write(plainContent);
     window.showCEPNoteCopyFeedback(item);
     });
 
@@ -1297,10 +1205,7 @@ function drawNotes(notesArray) {
     // --- Copy on click ---
     div.addEventListener('click', async (event) => {
       if (div.classList.contains('is-editing')) return;
-      const htmlContent = clipboardNoteHTML(contentEl);
-      const plainContent = richNoteToClinicalText(htmlContent);
-
-      await copyRichNote(htmlContent, plainContent);
+      await CEPMedtechRichClipboard.write(richNoteToClinicalText(contentEl));
       window.showCEPNoteCopyFeedback(div);
     });
 
