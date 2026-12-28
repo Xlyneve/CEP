@@ -590,6 +590,63 @@
     handle.addEventListener('mousedown',begin);
     handle.addEventListener('dragstart',event=>event.preventDefault());
   }
+  async function editNotebookPin(key,button){
+    const pin=pins.get(key);
+    if(!pin || pin.missing || pin.collection!=='notebookNotes')return;
+    button.disabled=true;
+    try{
+      const [{db,fs},{historyFor}]=await Promise.all([
+        store(),import('./record-history.js?v=2'),
+        window.CEPNotebookFormat || import('./notebook-format.js?v=1')
+      ]);
+      const ref=fs.doc(db,'notebookNotes',pin.sourceId);
+      const snapshot=await fs.getDocFromServer(ref);
+      if(!snapshot.exists())return message('This note has been deleted.');
+      if(!button.isConnected)return;
+      const note=snapshot.data();
+      const dialog=document.createElement('dialog');
+      dialog.setAttribute('aria-label','Edit pinned note');
+      dialog.style.cssText='margin:auto;width:min(32rem,90vw);padding:16px;border:0;border-radius:12px;box-shadow:0 6px 36px #0005';
+      const editor=document.createElement('div');
+      editor.className='notes-rich-editor';
+      editor.contentEditable='true';
+      editor.setAttribute('role','textbox');
+      editor.setAttribute('aria-label','Note text');
+      editor.setAttribute('aria-multiline','true');
+      editor.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-height:8rem;max-height:55dvh;overflow:auto;padding:10px;border:1px solid;border-radius:6px';
+      CEPNotebookFormat.load(editor,note);
+      const error=document.createElement('p');
+      error.setAttribute('role','alert');
+      const cancel=document.createElement('button'),save=document.createElement('button');
+      cancel.type=save.type='button';
+      cancel.textContent='Cancel';
+      save.textContent='Save';
+      cancel.onclick=()=>dialog.close();
+      dialog.oncancel=event=>{if(save.disabled)event.preventDefault();};
+      dialog.onclose=()=>dialog.remove();
+      save.onclick=async()=>{
+        save.disabled=cancel.disabled=true;
+        editor.contentEditable='false';
+        error.textContent='';
+        try{
+          const rich=CEPNotebookFormat.save(editor);
+          await historyFor(db,['notebookNotes']).change(ref,rich);
+          window.invalidateCepSearchCache?.('main:notebookNotes');
+          dialog.close();
+        }catch(err){
+          error.textContent='Could not save note. '+err.message;
+          save.disabled=cancel.disabled=false;
+          editor.contentEditable='true';
+          editor.focus();
+        }
+      };
+      dialog.append(editor,error,cancel,save);
+      document.body.append(dialog);
+      dialog.showModal();
+      editor.focus();
+    }catch(err){message('Could not open note. '+err.message);}
+    finally{button.disabled=false;}
+  }
   function render() {
     renderQueued=false;if(!home||!canRender())return;
     for(const [key,widget]of widgets)if(!pins.has(key)){widget._resize?.disconnect();widget._stickyTitleResize?.disconnect();widget.remove();widgets.delete(key);}
@@ -607,11 +664,23 @@
           widget.style.width=Math.min(pinPageWidth()-widget.offsetLeft,Math.max(64,widget.offsetWidth+(event.key==='ArrowRight'?10:event.key==='ArrowLeft'?-10:0)))+'px';
           widget.style.height=Math.min(innerHeight-8,Math.max(40,widget.offsetHeight+(event.key==='ArrowDown'?10:event.key==='ArrowUp'?-10:0)))+'px';saveLayout(pin.key,widget);
         });
+        if(pin.collection==='notebookNotes'){
+          const edit=document.createElement('button');
+          edit.type='button';
+          edit.title='Edit pinned note';
+          edit.setAttribute('aria-label',edit.title);
+          edit.textContent='✎';
+          edit.style.cssText='position:absolute;bottom:2px;left:2px;z-index:7;width:28px;height:28px;padding:0;border-radius:50%;cursor:pointer';
+          edit.onclick=event=>{event.stopPropagation();void editNotebookPin(pin.key,edit);};
+          widget.append(edit);
+          widget._edit=edit;
+        }
         document.body.append(widget);
         place(widget,layout()[device()+':'+pin.key],index);widgets.set(pin.key,widget);
         let timer;widget._resize=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{updatePinOverflow(widget);},180);});widget._resize.observe(widget);
         widget.addEventListener('pointerdown',()=>widget.style.zIndex=String(++layer),{passive:true});
       }
+      if(widget._edit)widget._edit.hidden=!!pin.missing;
       if(widget._entry!==pin.entry){paint(widget,pin);widget._entry=pin.entry;}
     });
     syncMobilePins();
