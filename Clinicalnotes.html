@@ -856,6 +856,7 @@ body::after {
   <script src="content-highlights.js?v=20261001-1" defer></script>
 <script src="typing-spellcheck.js?v=20261002-1" defer></script>
 <script src="note-clipboard-text.js?v=1"></script>
+<script src="medtech-rich-clipboard.js?v=1"></script>
 </head>
 <body>
 
@@ -1139,14 +1140,16 @@ document.addEventListener('copy', event => {
   const element = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
   const source = element?.closest('.note-content, .pinned-note-preview');
   if (!source || source.closest('.is-editing')) return;
-  event.clipboardData.setData('text/plain', selection.toString());
-  event.clipboardData.setData('text/html', clipboardNoteHTML(source, range));
+  const prepared = CEPMedtechRichClipboard.prepare(clipboardNoteHTML(source, range));
+  event.clipboardData.setData('text/plain', prepared.plain);
+  event.clipboardData.setData('text/html', prepared.html);
   event.preventDefault();
 });
 
 async function copyRichNote(htmlContent, plainContent) {
-  const html = String(htmlContent || '');
-  const text = String(plainContent || '');
+  const prepared = CEPMedtechRichClipboard.prepare(htmlContent);
+  const html = prepared.html;
+  const text = prepared.plain || String(plainContent || '');
   if (navigator.clipboard?.write && window.ClipboardItem) {
     try {
       await navigator.clipboard.write([

@@ -7,6 +7,7 @@ export {
   readPersistentSearchCache, writePersistentSearchCache, invalidatePersistentSearchCache
 } from './persistent-search-cache.js?v=1';
 import './note-clipboard-text.js?v=1';
+import './medtech-rich-clipboard.js?v=1';
 import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
 import './note-timestamps.js?v=20261104-1';
 import * as searchWork from './search-scheduler.js?v=20261102-1';
@@ -1229,7 +1230,12 @@ function prepareSearchClipboard(copyText, copyHtml) {
   };
 }
 async function writeSearchClipboard(copyText, copyHtml, prepared) {
-  const { plainText, safeHtml, recall } = prepared || prepareSearchClipboard(copyText, copyHtml);
+  let { plainText, safeHtml, recall } = prepared || prepareSearchClipboard(copyText, copyHtml);
+  if (safeHtml && safeHtml.includes('data-cep-clinical-clipboard="true"')) {
+    const rich = window.CEPMedtechRichClipboard.prepare(safeHtml);
+    plainText = rich.plain || plainText;
+    safeHtml = rich.html;
+  }
   if (recall && navigator.clipboard?.writeText) {
     try { await navigator.clipboard.writeText(plainText); return; }
     catch (_) { /* Fall back to the copy event if permissions prevent writing. */ }
