@@ -1306,6 +1306,29 @@ export function installSearchCardInteractions(card, { copyText, copyHtml, naviga
   return {cancelPendingCopy:()=>{clearTimeout(clickTimer);++attempt;}};
 }
 
+// Search can rebuild the row offscreen. Wait for layout before restoring it.
+function rememberClinicalScroll(element, key, horizontal = false) {
+  const axis = horizontal ? 'scrollLeft' : 'scrollTop';
+  const size = horizontal ? 'clientWidth' : 'clientHeight';
+  const extent = horizontal ? 'scrollWidth' : 'scrollHeight';
+  const storageKey = 'cep:clinical-pins:v1:' + key;
+  let restored = false;
+  function restore() {
+    if (restored || !element[size]) return;
+    restored = true;
+    try {
+      const offset = Number(localStorage.getItem(storageKey));
+      if (offset > 0) element[axis] = offset;
+    } catch {}
+  }
+  function save() {
+    if (!restored || !element[size] || element[extent] <= element[size]) return;
+    try { localStorage.setItem(storageKey, String(Math.max(0, element[axis]))); } catch {}
+  }
+  element.addEventListener('scroll', save, {passive:true});
+  return {restore, save};
+}
+
 // Full pinned-note reading uses the already loaded record; no Firebase request.
 let clinicalPinPreview;
 export function openClinicalPinPreview(entry, sourceCard, guardRelease = false) {
@@ -1365,7 +1388,10 @@ export function openClinicalPinPreview(entry, sourceCard, guardRelease = false) 
   body.querySelectorAll('.cep-table-preview-footer').forEach(footer => footer.remove());
   dialog.append(header, body); overlay.append(dialog); document.body.append(overlay); clinicalPinPreview = dialog;
   // Stay below the shared image/table viewers and definition tips.
-  dialog.close=()=>{finishReleaseGuard();if(clinicalPinPreview===dialog)clinicalPinPreview=null;overlay.remove();if(sourceCard.isConnected)sourceCard.focus({preventScroll:true});};
+  const noteId = entry.record?.id || entry.id || entry.focusId;
+  const reading = noteId && rememberClinicalScroll(dialog, 'note:' + noteId);
+  reading?.restore();
+  dialog.close=()=>{reading?.save();finishReleaseGuard();if(clinicalPinPreview===dialog)clinicalPinPreview=null;overlay.remove();if(sourceCard.isConnected)sourceCard.focus({preventScroll:true});};
   let backdropPress=false;
   overlay.addEventListener('pointerdown',event=>{backdropPress=event.target===overlay;});
   overlay.addEventListener('click',event=>{event.stopPropagation();if(event.target===overlay&&backdropPress)dialog.close();backdropPress=false;});
@@ -1485,10 +1511,12 @@ export function renderClinicalSearchPins(container, entries, { navigate } = {}) 
   const previous = arrow(-1, 'Previous pinned note');
   const next = arrow(1, 'Next pinned note');
   controls.append(previous, row, next);
+  const position = rememberClinicalScroll(row, 'row', true);
   function updateArrows() {
     const limit = row.scrollWidth - row.clientWidth;
     // Measure against the full width so the buttons never cause their own overflow.
     previous.hidden = next.hidden = row.scrollWidth <= controls.clientWidth + 1;
+    position.restore();
     previous.disabled = row.scrollLeft <= 1;
     next.disabled = row.scrollLeft >= limit - 1;
   }
