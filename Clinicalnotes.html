@@ -1150,6 +1150,23 @@ async function copyRichNote(htmlContent, plainContent) {
   const prepared = CEPMedtechRichClipboard.prepare(htmlContent);
   const html = prepared.html;
   const text = prepared.plain || String(plainContent || '');
+  // Use the native copy event while the card click is still a user gesture.
+  // Some managed browsers reject asynchronous rich ClipboardItem writes.
+  if (typeof document.execCommand === 'function') {
+    let copied = false;
+    const onCopy = event => {
+      if (!event.clipboardData) return;
+      event.clipboardData.setData('text/plain', text);
+      event.clipboardData.setData('text/html', html);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      copied = true;
+    };
+    document.addEventListener('copy', onCopy, true);
+    try { if (document.execCommand('copy') && copied) return; }
+    catch (error) { console.warn('Native rich copy was unavailable.', error); }
+    finally { document.removeEventListener('copy', onCopy, true); }
+  }
   if (navigator.clipboard?.write && window.ClipboardItem) {
     try {
       await navigator.clipboard.write([
