@@ -57,7 +57,7 @@
       visible.push({ text, bold: run.bold });
       remaining -= text.length;
     }
-    let rtf = '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Tahoma;}}{\\colortbl;\\red107\\green63\\blue160;}\\uc1\\f0\\fs16\\cf1 ';
+    let rtf = '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Tahoma;}}{\\colortbl;\\red122\\green58\\blue220;}\\uc1\\f0\\fs16\\cf1\\b0 ';
     let wasBold = false;
     for (const run of visible) {
       if (run.bold !== wasBold) { rtf += run.bold ? '\\b ' : '\\b0 '; wasBold = run.bold; }
@@ -72,7 +72,20 @@
     }
     rtf += '}';
     const encoded = btoa(rtf);
-    return { plain, html: `<div data-ohcon-medtech-copy="1" data-ohcon-rtf="${encoded}">${html}</div>` };
+    // Explicit text-run styling survives paste targets that ignore the wrapper's font.
+    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) if (walker.currentNode.nodeValue.trim()) textNodes.push(walker.currentNode);
+    for (const node of textNodes) {
+      if (node.parentElement?.matches(ignored)) continue;
+      const span = document.createElement('span');
+      span.style.fontFamily = 'Tahoma';
+      span.style.fontSize = '8pt';
+      span.style.color = '#7a3adc';
+      node.replaceWith(span);
+      span.append(node);
+    }
+    return { plain, html: `<div data-ohcon-medtech-copy="1" data-ohcon-rtf="${encoded}" style="font-family:Tahoma;font-size:8pt;font-weight:400;color:#7a3adc">${template.innerHTML}</div>` };
   }
   window.CEPMedtechRichClipboard = Object.freeze({ prepare });
 })();

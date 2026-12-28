@@ -7,7 +7,7 @@ export {
   readPersistentSearchCache, writePersistentSearchCache, invalidatePersistentSearchCache
 } from './persistent-search-cache.js?v=1';
 import './note-clipboard-text.js?v=1';
-import './medtech-rich-clipboard.js?v=1';
+import './medtech-rich-clipboard.js?v=2';
 import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
 import './note-timestamps.js?v=20261104-1';
 import * as searchWork from './search-scheduler.js?v=20261102-1';
