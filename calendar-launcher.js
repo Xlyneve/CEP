@@ -198,7 +198,6 @@
     saveLayout();
     panel?.remove();
     endSpotlight?.();
-    checkedOpening = false;
     panel = null;inlineContentHeight=0;
     localStorage.removeItem(openStateKey);
     activeLauncher?.focus();
@@ -401,25 +400,26 @@
     setPanelTodoOpen(restoreTodoOpen);
     bindPointerHandle(bar, false); bindPointerHandle(resize, true);
   }
-  let checkedOpening = false;
   let endSpotlight;
+  const spotlightIntervalMs = 2 * 60 * 60 * 1000;
   function spotlightToday() {
+    if (!panel || document.hidden || panel.classList.contains('is-minimized')) return;
     const frame = panel.querySelector('iframe');
     const day = frame?.contentDocument?.querySelector('.embedded-selected-day.today');
     if (!day) {
-      checkedOpening = false;
       endSpotlight?.();
       return;
     }
-    if (checkedOpening) return;
     if (!day.classList.contains('has-note')) return;
-    checkedOpening = true;
-    const key = 'cep-home-day-note-seen';
-    const date = new Date().toDateString();
+    const key = 'cep-home-day-note-last-shown';
     function show() {
+      if (endSpotlight) return;
       if (!panel || !frame.isConnected || document.hidden || !day.isConnected || !day.classList.contains('has-note') ||
-          date !== new Date().toDateString()) return;
-      try { if (localStorage.getItem(key) === date) return; } catch {}
+          !day.classList.contains('today') || panel.classList.contains('is-minimized')) return;
+      try {
+        const lastShown = Number(localStorage.getItem(key));
+        if (lastShown && Date.now() - lastShown < spotlightIntervalMs) return;
+      } catch {}
       const rect = panel.getBoundingClientRect();
       if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
       const ring = document.createElement('div');
@@ -454,11 +454,12 @@
       }
       window.addEventListener('scroll',endSpotlight,{signal:events.signal});
       window.addEventListener('resize',endSpotlight,{signal:events.signal});
-      try { localStorage.setItem(key,date); } catch {}
+      try { localStorage.setItem(key,String(Date.now())); } catch {}
     }
-    if (document.hidden) document.addEventListener('visibilitychange',show,{once:true});
-    else requestAnimationFrame(show);
+    requestAnimationFrame(show);
   }
+  setInterval(spotlightToday, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) spotlightToday(); });
   window.addEventListener("message", event => {
     if (!panel || event.origin !== location.origin || event.source !== panel.querySelector("iframe")?.contentWindow) return;
     if(event.data?.type==="homecal-content-height"){
