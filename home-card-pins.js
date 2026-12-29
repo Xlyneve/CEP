@@ -592,7 +592,7 @@
   }
   async function editNotebookPin(key,content){
     const pin=pins.get(key);
-    if(content.hasAttribute("aria-busy") || !pin || pin.missing || pin.collection!=='notebookNotes')return;
+    if(content.closest(".cep-home-pin")?.classList.contains("editing-note") || content.hasAttribute("aria-busy") || !pin || pin.missing || pin.collection!=='notebookNotes')return;
     content.setAttribute('aria-busy','true');
     try{
       const [{db,fs},{historyFor}]=await Promise.all([
@@ -604,16 +604,24 @@
       if(!snapshot.exists())return message('This note has been deleted.');
       if(!content.isConnected)return;
       const note=snapshot.data();
-      const dialog=document.createElement('dialog');
-      dialog.setAttribute('aria-label','Edit pinned note');
-      dialog.style.cssText='margin:auto;width:min(32rem,90vw);padding:16px;border:0;border-radius:12px;box-shadow:0 6px 36px #0005';
+      const widget=content.closest('.cep-home-pin');
+      const panel=document.createElement('div');
+      panel.setAttribute('role','group');
+      panel.setAttribute('aria-label','Edit pinned note');
+      const surface=content.querySelector('.cep-source-surface');
+      const bg=surface && getComputedStyle(surface).backgroundColor;
+      panel.style.cssText='display:flex;flex-direction:column;gap:6px;height:100%;min-height:135px;min-width:158px;box-sizing:border-box;padding:10px 12px 24px;border-radius:12px;background:white;color:#222;box-shadow:0 0 0 1px #8886;position:relative;z-index:2';
+      if(bg && bg!=='rgba(0, 0, 0, 0)'){
+        panel.style.backgroundColor=bg;
+        panel.style.color=getComputedStyle(surface).color;
+      }
       const editor=document.createElement('div');
       editor.className='notes-rich-editor';
       editor.contentEditable='true';
       editor.setAttribute('role','textbox');
       editor.setAttribute('aria-label','Note text');
       editor.setAttribute('aria-multiline','true');
-      editor.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-height:8rem;max-height:55dvh;overflow:auto;padding:10px;border:1px solid;border-radius:6px';
+      editor.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;flex:1 1 auto;min-height:40px;max-height:55dvh;overflow:auto;padding:6px;border:1px solid #8888;border-radius:6px;user-select:text;cursor:text';
       CEPNotebookFormat.load(editor,note);
       const error=document.createElement('p');
       error.setAttribute('role','alert');
@@ -621,9 +629,28 @@
       cancel.type=save.type='button';
       cancel.textContent='Cancel';
       save.textContent='Save';
-      cancel.onclick=()=>dialog.close();
-      dialog.oncancel=event=>{if(save.disabled)event.preventDefault();};
-      dialog.onclose=()=>dialog.remove();
+      error.style.cssText='margin:0;font-size:12px;max-height:3em;overflow:auto';
+      const actions=document.createElement('div');
+      actions.style.cssText='display:flex;justify-content:flex-end;gap:6px';
+      actions.append(cancel,save);
+      for(const button of [cancel,save]){
+        button.style.cssText='width:auto;padding:5px 10px;border:1px solid #8887;border-radius:7px;cursor:pointer;background:white;color:#222;font-size:13px';
+      }
+      save.style.background='#333';
+      save.style.color='white';
+      function finish(){
+        widget.classList.remove('editing-note');
+        widget._entry=null;
+        queueRender();
+        content.focus({preventScroll:true});
+      }
+      cancel.onclick=finish;
+      panel.addEventListener('keydown',event=>{
+        event.stopPropagation();
+        if(event.isComposing)return;
+        if(event.key==='Escape'){event.preventDefault();cancel.click();}
+        if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();save.click();}
+      });
       save.onclick=async()=>{
         save.disabled=cancel.disabled=true;
         editor.contentEditable='false';
@@ -632,7 +659,7 @@
           const rich=CEPNotebookFormat.save(editor);
           await historyFor(db,['notebookNotes']).change(ref,rich);
           window.invalidateCepSearchCache?.('main:notebookNotes');
-          dialog.close();
+          finish();
         }catch(err){
           error.textContent='Could not save note. '+err.message;
           save.disabled=cancel.disabled=false;
@@ -640,9 +667,10 @@
           editor.focus();
         }
       };
-      dialog.append(editor,error,cancel,save);
-      document.body.append(dialog);
-      dialog.showModal();
+      panel.append(editor,error,actions);
+      widget.classList.add('editing-note');
+      widget._stickyTitleResize?.disconnect();
+      content.replaceChildren(panel);
       editor.focus();
     }catch(err){message('Could not open note. '+err.message);}
     finally{content.removeAttribute('aria-busy');}
@@ -692,7 +720,7 @@
         let timer;widget._resize=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{updatePinOverflow(widget);},180);});widget._resize.observe(widget);
         widget.addEventListener('pointerdown',()=>widget.style.zIndex=String(++layer),{passive:true});
       }
-      if(widget._entry!==pin.entry){paint(widget,pin);widget._entry=pin.entry;}
+      if(!widget.classList.contains("editing-note") && widget._entry!==pin.entry){paint(widget,pin);widget._entry=pin.entry;}
     });
     syncMobilePins();
   }
