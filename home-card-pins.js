@@ -605,73 +605,73 @@
       if(!content.isConnected)return;
       const note=snapshot.data();
       const widget=content.closest('.cep-home-pin');
-      const panel=document.createElement('div');
-      panel.setAttribute('role','group');
-      panel.setAttribute('aria-label','Edit pinned note');
-      const surface=content.querySelector('.cep-source-surface');
-      const bg=surface && getComputedStyle(surface).backgroundColor;
-      panel.style.cssText='display:flex;flex-direction:column;gap:6px;height:100%;min-height:135px;min-width:158px;box-sizing:border-box;padding:10px 12px 24px;border-radius:12px;background:white;color:#222;box-shadow:0 0 0 1px #8886;position:relative;z-index:2';
-      if(bg && bg!=='rgba(0, 0, 0, 0)'){
-        panel.style.backgroundColor=bg;
-        panel.style.color=getComputedStyle(surface).color;
-      }
-      const editor=document.createElement('div');
-      editor.className='notes-rich-editor';
-      editor.contentEditable='true';
-      editor.setAttribute('role','textbox');
-      editor.setAttribute('aria-label','Note text');
-      editor.setAttribute('aria-multiline','true');
-      editor.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;flex:1 1 auto;min-height:40px;max-height:55dvh;overflow:auto;padding:6px;border:1px solid #8888;border-radius:6px;user-select:text;cursor:text';
+      const editor=content.querySelector('.cep-source-note-display');
+      if(!editor)return message('Note text unavailable. Refresh Home and try again.');
       CEPNotebookFormat.load(editor,note);
-      const error=document.createElement('p');
-      error.setAttribute('role','alert');
-      const cancel=document.createElement('button'),save=document.createElement('button');
-      cancel.type=save.type='button';
-      cancel.textContent='Cancel';
-      save.textContent='Save';
-      error.style.cssText='margin:0;font-size:12px;max-height:3em;overflow:auto';
-      const actions=document.createElement('div');
-      actions.style.cssText='display:flex;justify-content:flex-end;gap:6px';
-      actions.append(cancel,save);
-      for(const button of [cancel,save]){
-        button.style.cssText='width:auto;padding:5px 10px;border:1px solid #8887;border-radius:7px;cursor:pointer;background:white;color:#222;font-size:13px';
-      }
-      save.style.background='#333';
-      save.style.color='white';
+      widget.classList.add('editing-note');
+      widget._stickyTitleResize?.disconnect();
+      editor.contentEditable='true';
+      editor.setAttribute('aria-label','Pinned note text');
+      for(const [name,value] of Object.entries({outline:'none',cursor:'text','user-select':'text','pointer-events':'auto','min-height':'1.4em'}))
+        editor.style.setProperty(name,value,'important');
+
+      const events=new AbortController();
+      const options={signal:events.signal};
+      let timer,dirty=false,saving=false,composing=false;
       function finish(){
+        if(dirty||saving||editor.contains(document.activeElement))return;
+        events.abort();
+        editor.contentEditable='false';
         widget.classList.remove('editing-note');
         widget._entry=null;
         queueRender();
-        content.focus({preventScroll:true});
       }
-      cancel.onclick=finish;
-      panel.addEventListener('keydown',event=>{
+      async function flush(){
+        clearTimeout(timer);
+        if(saving||composing)return;
+        if(!dirty)return finish();
+        saving=true;
+        try{
+          while(dirty&&!composing){
+            dirty=false;
+            const rich=CEPNotebookFormat.save(editor);
+            await historyFor(db,['notebookNotes']).change(ref,rich);
+            window.invalidateCepSearchCache?.('main:notebookNotes');
+          }
+        }catch(err){
+          dirty=true;
+          message('Note not saved. Edit or leave the note to retry. '+err.message);
+        }finally{
+          saving=false;
+          finish();
+        }
+      }
+      function changed(){
+        dirty=true;
+        clearTimeout(timer);
+        timer=setTimeout(flush,550);
+      }
+      editor.addEventListener('input',changed,options);
+      editor.addEventListener('compositionstart',()=>{composing=true;},options);
+      editor.addEventListener('compositionend',()=>{composing=false;changed();},options);
+      editor.addEventListener('blur',()=>{composing=false;void flush();},options);
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)void flush();},options);
+      window.addEventListener('beforeunload',event=>{
+        if(dirty||saving){void flush();event.preventDefault();event.returnValue=true;}
+      },options);
+      editor.addEventListener('keydown',event=>{
         event.stopPropagation();
         if(event.isComposing)return;
-        if(event.key==='Escape'){event.preventDefault();cancel.click();}
-        if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();save.click();}
-      });
-      save.onclick=async()=>{
-        save.disabled=cancel.disabled=true;
-        editor.contentEditable='false';
-        error.textContent='';
-        try{
-          const rich=CEPNotebookFormat.save(editor);
-          await historyFor(db,['notebookNotes']).change(ref,rich);
-          window.invalidateCepSearchCache?.('main:notebookNotes');
-          finish();
-        }catch(err){
-          error.textContent='Could not save note. '+err.message;
-          save.disabled=cancel.disabled=false;
-          editor.contentEditable='true';
-          editor.focus();
-        }
-      };
-      panel.append(editor,error,actions);
-      widget.classList.add('editing-note');
-      widget._stickyTitleResize?.disconnect();
-      content.replaceChildren(panel);
-      editor.focus();
+        if(event.key==='Escape'){event.preventDefault();editor.blur();return;}
+        if(!(event.ctrlKey||event.metaKey)||event.shiftKey||event.altKey)return;
+        const key=event.key.toLowerCase();
+        if(key!=='b'&&key!=='h')return;
+        event.preventDefault();
+        if(key==='b')document.execCommand('bold');
+        else document.execCommand('hiliteColor',false,
+          document.queryCommandValue('hiliteColor')==='rgb(255, 235, 120)'?'transparent':'#ffeb78');
+      },options);
+      editor.focus({preventScroll:true});
     }catch(err){message('Could not open note. '+err.message);}
     finally{content.removeAttribute('aria-busy');}
   }
