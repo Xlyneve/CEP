@@ -198,6 +198,7 @@
     saveLayout();
     panel?.remove();
     endSpotlight?.();
+    checkedOpening = false;
     panel = null;inlineContentHeight=0;
     localStorage.removeItem(openStateKey);
     activeLauncher?.focus();
@@ -403,15 +404,16 @@
   let checkedOpening = false;
   let endSpotlight;
   function spotlightToday() {
-    if (checkedOpening) {
-      if (!panel.querySelector('iframe')?.contentDocument?.querySelector('.embedded-selected-day.today')) endSpotlight?.();
-      return;
-    }
     const frame = panel.querySelector('iframe');
     const day = frame?.contentDocument?.querySelector('.embedded-selected-day.today');
-    if (!day) return;
-    checkedOpening = true;
+    if (!day) {
+      checkedOpening = false;
+      endSpotlight?.();
+      return;
+    }
+    if (checkedOpening) return;
     if (!day.classList.contains('has-note')) return;
+    checkedOpening = true;
     const key = 'cep-home-day-note-seen';
     const date = new Date().toDateString();
     function show() {
