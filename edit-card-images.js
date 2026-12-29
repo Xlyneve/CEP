@@ -452,6 +452,8 @@ function hideLegacyFormatting(editor) {
 }
 
 function attachEditor(editor) {
+  // Home pins use in-place editing with keyboard shortcuts and autosave.
+  if (editor.closest('.cep-home-pin')) return;
   if (/(?:^|\/)chatgptx\.html$/i.test(location.pathname) && editor.matches('#noteInput, .editableNote')) {
     // Keep shared editor/table styling without adding a duplicate toolbar.
     editor.classList.add('cep-pn-editor');
