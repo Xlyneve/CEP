@@ -197,6 +197,7 @@
     clearTimeout(toolbarTimer);
     saveLayout();
     panel?.remove();
+    endSpotlight?.();
     panel = null;inlineContentHeight=0;
     localStorage.removeItem(openStateKey);
     activeLauncher?.focus();
@@ -399,6 +400,63 @@
     setPanelTodoOpen(restoreTodoOpen);
     bindPointerHandle(bar, false); bindPointerHandle(resize, true);
   }
+  let checkedOpening = false;
+  let endSpotlight;
+  function spotlightToday() {
+    if (checkedOpening) {
+      if (!panel.querySelector('iframe')?.contentDocument?.querySelector('.embedded-selected-day.today')) endSpotlight?.();
+      return;
+    }
+    const frame = panel.querySelector('iframe');
+    const day = frame?.contentDocument?.querySelector('.embedded-selected-day.today');
+    if (!day) return;
+    checkedOpening = true;
+    if (!day.classList.contains('has-note')) return;
+    const key = 'cep-home-day-note-seen';
+    const date = new Date().toDateString();
+    function show() {
+      if (!panel || !frame.isConnected || document.hidden || !day.isConnected || !day.classList.contains('has-note') ||
+          date !== new Date().toDateString()) return;
+      try { if (localStorage.getItem(key) === date) return; } catch {}
+      const rect = panel.getBoundingClientRect();
+      if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
+      const ring = document.createElement('div');
+      ring.className = 'cep-day-spotlight';
+      ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483600;border-radius:16px;box-shadow:0 0 0 2px #ffdb89,0 0 25px 5px #ffca6599,0 0 0 100vmax #20152955';
+      Object.assign(ring.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+      const hint = document.createElement('span');
+      hint.textContent = '👀 Don’t forget to check today’s notes!';
+      hint.setAttribute('role','status');
+      hint.style.cssText = 'position:fixed;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 36px);padding:7px 12px;border-radius:18px;background:#fff5d8;color:#442d21;font:600 13px/1.35 system-ui;text-align:center;box-shadow:0 3px 12px #20152925';
+      hint.style.top = Math.max(6,rect.top-42)+'px';
+      ring.append(hint);
+      document.body.append(ring);
+      const half = hint.offsetWidth/2+5;
+      hint.style.left = Math.max(half,Math.min(innerWidth-half,rect.left+rect.width/2))+'px';
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const fade = ring.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.8},{opacity:0}],3000);
+      const zoom = !reduced && panel.animate([{scale:'1'},{scale:'1.012',offset:.2},{scale:'1'}],{duration:3000,easing:'ease-in-out'});
+      const events = new AbortController();
+      endSpotlight = () => {
+        events.abort();
+        fade.cancel();
+        if (zoom) zoom.cancel();
+        ring.remove();
+        endSpotlight = null;
+      };
+      fade.onfinish = endSpotlight;
+      for (const target of [window,frame.contentWindow]) {
+        for (const type of ['pointerdown','keydown']) {
+          target.addEventListener(type,endSpotlight,{capture:true,passive:true,signal:events.signal});
+        }
+      }
+      window.addEventListener('scroll',endSpotlight,{signal:events.signal});
+      window.addEventListener('resize',endSpotlight,{signal:events.signal});
+      try { localStorage.setItem(key,date); } catch {}
+    }
+    if (document.hidden) document.addEventListener('visibilitychange',show,{once:true});
+    else requestAnimationFrame(show);
+  }
   window.addEventListener("message", event => {
     if (!panel || event.origin !== location.origin || event.source !== panel.querySelector("iframe")?.contentWindow) return;
     if(event.data?.type==="homecal-content-height"){
@@ -407,6 +465,7 @@
       return;
     }
     if (event.data?.type === "homecal-embedded-day") {
+      spotlightToday();
       panel.querySelector(".homepage-calendar-bar > span").textContent = String(event.data.label || "Today");
       return;
     }
