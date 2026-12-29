@@ -352,7 +352,7 @@
       'border-radius':'50%','background':'color-mix(in srgb,var(--clinical-accent,var(--quick-accent,#b8adc9)) 55%,var(--clinical-panel,#fff))',
       'color':'var(--cep-pin-ink,var(--theme-ink,#39353a))',
       'border':'1px solid color-mix(in srgb,currentColor 35%,transparent)',
-      'box-shadow':'none','appearance':'none','opacity':'.8',
+      'box-shadow':'none','appearance':'none',
       'clip-path':'circle(50%)'
     }))button.style.setProperty(property,value,'important');
   }
