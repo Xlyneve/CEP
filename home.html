@@ -2006,6 +2006,17 @@ a.qi-name:hover {
   cursor: pointer;
 }
 
+.qt-mode {
+  padding: 6px;
+  border: 1px solid #888;
+  border-radius: 8px;
+  background: white;
+  color: #222;
+  cursor: pointer;
+  font: bold 12px Tahoma, sans-serif;
+}
+.qt-mode[aria-pressed="true"] { background: #39190f; color: white; }
+
 .qt-body {
   padding: 9px 10px 11px;
 }
@@ -4201,6 +4212,11 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
   </div>
 
   <div class="qt-body">
+    <div class="qt-grid" style="margin-bottom:9px">
+      <button type="button" class="qt-mode" aria-pressed="true" aria-controls="qtMgPanel">By mg</button>
+      <button type="button" class="qt-mode" aria-pressed="false" aria-controls="qtCountPanel">By tablets</button>
+    </div>
+    <div id="qtMgPanel">
     <div class="qt-grid">
 
       <div class="qt-field">
@@ -4273,6 +4289,33 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     <div class="qt-result" aria-live="polite">
       <div id="qtMain" class="qt-main">Mitte — tablets</div>
       <div id="qtSub" class="qt-sub"></div>
+    </div>
+    </div>
+    <div id="qtCountPanel" hidden>
+      <div class="qt-grid">
+        <div class="qt-field">
+          <label class="qt-label" for="qtCount">Tablets per dose</label>
+          <input id="qtCount" class="qt-input" type="number" min="0.25" step="0.25" inputmode="decimal" placeholder="e.g. 1.5">
+        </div>
+        <div class="qt-field">
+          <label class="qt-label" for="qtCourse">Number of days</label>
+          <input id="qtCourse" class="qt-input" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 7">
+        </div>
+        <div class="qt-field" style="grid-column:1/-1">
+          <label class="qt-label" for="qtSchedule">Frequency</label>
+          <select id="qtSchedule" class="qt-select">
+            <option value="">Select frequency</option>
+            <option value="1">Once daily</option>
+            <option value="2">BD · Twice daily</option>
+            <option value="3">TDS · 3 times daily</option>
+            <option value="4">QID · 4 times daily</option>
+          </select>
+        </div>
+      </div>
+      <div class="qt-result" aria-live="polite">
+        <div class="qt-main" id="qtMitte">MITTE — tablets</div>
+        <div class="qt-sub" id="qtDirections"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -6110,6 +6153,48 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
   const mainResult = calculator.querySelector('#qtMain');
   const subResult = calculator.querySelector('#qtSub');
 
+  const modes = calculator.querySelectorAll('.qt-mode');
+  modes.forEach(button => button.addEventListener('click', () => {
+    modes.forEach(mode => {
+      const active = mode === button;
+      mode.setAttribute('aria-pressed', String(active));
+      document.getElementById(mode.getAttribute('aria-controls')).hidden = !active;
+    });
+  }));
+
+  const countPanel = calculator.querySelector('#qtCountPanel');
+  const count = countPanel.querySelector('#qtCount');
+  const course = countPanel.querySelector('#qtCourse');
+  const schedule = countPanel.querySelector('#qtSchedule');
+  const mitte = countPanel.querySelector('#qtMitte');
+  const directions = countPanel.querySelector('#qtDirections');
+  const tablets = n => n + (n === 1 ? ' tablet' : ' tablets');
+
+  function updateMitte() {
+    const dose = count.valueAsNumber;
+    const days = course.valueAsNumber;
+    const daily = Number(schedule.value);
+    mitte.textContent = 'MITTE — tablets';
+    directions.textContent = '';
+    if (!count.validity.valid || !course.validity.valid) {
+      directions.textContent = 'Use positive quarter or whole tablet increments and whole days.';
+      return;
+    }
+    if (!dose || !days || !daily) return;
+    const total = dose * daily * days;
+    if (!Number.isSafeInteger(total * 4)) return;
+    mitte.textContent = 'MITTE ' + tablets(Math.ceil(total));
+    directions.textContent = 'Take ' + tablets(dose) + ' ' +
+      schedule.selectedOptions[0].text + ' for ' + days + (days === 1 ? ' day.' : ' days.');
+    if (!Number.isInteger(dose)) {
+      directions.textContent += ' Course total ' + tablets(total) +
+        '. Check that the tablet can be split and unused portions reused.';
+    }
+  }
+  countPanel.addEventListener('input', updateMitte);
+  countPanel.addEventListener('change', updateMitte);
+  updateMitte();
+
   function formatNumber(value) {
     return Number.isInteger(value)
       ? String(value)
@@ -6169,7 +6254,7 @@ body:not(.cep-search-embed) #universalSearchPanel > .universal-search-results {
     element.addEventListener('change', calculateTabletQuantity);
   });
 
-  calculator.querySelectorAll('.qt-input').forEach(input => {
+  calculator.querySelectorAll('#qtMgPanel .qt-input').forEach(input => {
     input.addEventListener('focus', () => input.select());
 
     input.addEventListener('keydown', event => {
