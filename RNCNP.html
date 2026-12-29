@@ -3621,19 +3621,19 @@ function formatRationaleHtml(text, formatted) {
 
 function openSelectionCheckEditor(noteText, value, onSave, returnFocus) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'rationale-dialog dose-modal-card selection-check-dialog';
+  dialog.className = 'selection-check-dialog';
   dialog.innerHTML = `<form>
     <h2>Add a check prompt</h2>
-    <p class="rationale-note-preview"></p>
+    <p class="selection-check-note-preview"></p>
     <label for="selectionCheckText">What should you check before selecting this note?</label>
     <textarea id="selectionCheckText" maxlength="500" rows="4" placeholder="For example: Check renal function first"></textarea>
-    <div class="dose-modal-actions">
+    <div class="selection-check-actions">
       <button type="button" class="selection-check-remove">Remove prompt</button>
       <button type="button" class="selection-check-cancel">Cancel</button>
       <button type="submit">Save prompt</button>
     </div>
   </form>`;
-  dialog.querySelector('.rationale-note-preview').textContent = noteText;
+  dialog.querySelector('.selection-check-note-preview').textContent = noteText;
   const editor = dialog.querySelector('#selectionCheckText');
   editor.value = value;
   dialog.querySelector('.selection-check-remove').hidden = !value;
@@ -3652,17 +3652,17 @@ function openSelectionCheckEditor(noteText, value, onSave, returnFocus) {
 
 function openSelectionCheckPrompt(noteText, prompt, onBack, returnFocus) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'rationale-dialog dose-modal-card selection-check-dialog';
+  dialog.className = 'selection-check-dialog';
   dialog.innerHTML = `<form method="dialog">
     <h2>Before using this note</h2>
-    <p class="rationale-note-preview"></p>
+    <p class="selection-check-note-preview"></p>
     <p class="selection-check-message"></p>
-    <div class="dose-modal-actions">
+    <div class="selection-check-actions">
       <button value="back">Not yet</button>
       <button value="checked" class="selection-check-confirm">Checked</button>
     </div>
   </form>`;
-  dialog.querySelector('.rationale-note-preview').textContent = noteText;
+  dialog.querySelector('.selection-check-note-preview').textContent = noteText;
   dialog.querySelector('.selection-check-message').textContent = prompt;
   dialog.addEventListener('close', () => {
     if (dialog.returnValue !== 'checked') onBack();
@@ -8380,30 +8380,38 @@ if (authReturnDraft) {
 .rationale-dialog .rationale-editor-text:focus { outline: 2px solid var(--ohcon-selection-edge,#b18aa4); outline-offset: 2px; }
 .rationale-editor-hint { margin: 8px 0 18px; color: var(--soft); font-size: 12px; }
 .rationale-dialog .dose-modal-actions { flex-wrap: wrap; }
-.selection-check-dialog {
-  width: min(440px, calc(100vw - 32px));
-  box-sizing: border-box;
-  border: 2px solid #29a99b;
-  background: #e9fbf7;
-  color: #164e49;
+dialog.selection-check-dialog {
+  width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  margin: auto; padding: 24px; box-sizing: border-box; overflow-y: auto;
+  border: 3px solid #a8ffde !important; border-radius: 22px;
+  background: #087f79 !important; color: #fff !important;
+  font: 14px/1.5 Tahoma, sans-serif;
 }
-.selection-check-dialog::backdrop { background: rgba(9, 61, 56, .42); }
-.selection-check-dialog h2 { color: #087b71; }
-.selection-check-dialog .rationale-note-preview { background: #d5f3ed; color: #164e49; }
-.selection-check-dialog label { display: block; margin: 0 0 8px; font-weight: 600; }
-.selection-check-dialog textarea {
+dialog.selection-check-dialog::backdrop { background: rgba(3, 52, 50, .58); }
+.selection-check-dialog h2 { margin: 0 0 14px; color: #fff; font-size: 21px; }
+.selection-check-dialog .selection-check-note-preview {
+  margin: 0 0 18px; padding: 10px 12px; max-height: 100px; overflow: auto;
+  border-radius: 12px; background: #c9fff0; color: #064e4a;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.selection-check-dialog label { display: block; margin: 0 0 8px; color: #fff; font-weight: 600; }
+html .selection-check-dialog textarea {
   width: 100%; min-height: 100px; box-sizing: border-box; resize: vertical;
-  padding: 10px 12px; border: 1px solid #71bfb6; border-radius: 12px;
-  background: #fff; color: #164e49; font: inherit;
+  padding: 10px 12px; border: 1px solid #8de9d8 !important; border-radius: 12px;
+  background: #f4fffc !important; color: #064e4a; font: inherit;
 }
-.selection-check-dialog textarea:focus { outline: 2px solid #29a99b; outline-offset: 2px; }
+.selection-check-dialog textarea:focus { outline: 2px solid #ffe783; outline-offset: 2px; }
 .selection-check-dialog .selection-check-message {
   margin: 0 0 20px; white-space: pre-wrap; overflow-wrap: anywhere;
-  color: #075f57; font-size: 17px; font-weight: 600;
+  color: #fff; font-size: 18px; font-weight: 700;
 }
-.selection-check-dialog .dose-modal-actions { margin-top: 18px; }
-.selection-check-dialog .selection-check-confirm {
-  background: #087f73; color: #fff; border-color: #087f73;
+.selection-check-dialog .selection-check-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.selection-check-dialog .selection-check-actions button {
+  padding: 9px 15px; border: 1px solid #8de9d8; border-radius: 999px;
+  background: #d6fff3; color: #064e4a; font: 600 14px Tahoma, sans-serif; cursor: pointer;
+}
+.selection-check-dialog .selection-check-actions button.selection-check-confirm {
+  border-color: #ffe783; background: #ffe783; color: #503607;
 }
 .checklist-rationale-indicator {
   position: relative; z-index: 3;
