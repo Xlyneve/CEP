@@ -3619,6 +3619,61 @@ function formatRationaleHtml(text, formatted) {
   return sanitizeRationaleHtml(formatted) || escapeHtml(text).replace(/\r?\n/g, '<br>');
 }
 
+function openSelectionCheckEditor(noteText, value, onSave, returnFocus) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'rationale-dialog dose-modal-card selection-check-dialog';
+  dialog.innerHTML = `<form>
+    <h2>Add a check prompt</h2>
+    <p class="rationale-note-preview"></p>
+    <label for="selectionCheckText">What should you check before selecting this note?</label>
+    <textarea id="selectionCheckText" maxlength="500" rows="4" placeholder="For example: Check renal function first"></textarea>
+    <div class="dose-modal-actions">
+      <button type="button" class="selection-check-remove">Remove prompt</button>
+      <button type="button" class="selection-check-cancel">Cancel</button>
+      <button type="submit">Save prompt</button>
+    </div>
+  </form>`;
+  dialog.querySelector('.rationale-note-preview').textContent = noteText;
+  const editor = dialog.querySelector('#selectionCheckText');
+  editor.value = value;
+  dialog.querySelector('.selection-check-remove').hidden = !value;
+  dialog.querySelector('.selection-check-remove').onclick = () => { onSave(''); dialog.close(); };
+  dialog.querySelector('.selection-check-cancel').onclick = () => dialog.close();
+  dialog.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    onSave(editor.value.trim());
+    dialog.close();
+  };
+  dialog.addEventListener('close', () => { dialog.remove(); returnFocus?.focus({preventScroll:true}); }, {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+  editor.focus();
+}
+
+function openSelectionCheckPrompt(noteText, prompt, onBack, returnFocus) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'rationale-dialog dose-modal-card selection-check-dialog';
+  dialog.innerHTML = `<form method="dialog">
+    <h2>Before using this note</h2>
+    <p class="rationale-note-preview"></p>
+    <p class="selection-check-message"></p>
+    <div class="dose-modal-actions">
+      <button value="back">Not yet</button>
+      <button value="checked" class="selection-check-confirm">Checked</button>
+    </div>
+  </form>`;
+  dialog.querySelector('.rationale-note-preview').textContent = noteText;
+  dialog.querySelector('.selection-check-message').textContent = prompt;
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue !== 'checked') onBack();
+    dialog.remove();
+    returnFocus?.focus({preventScroll:true});
+  }, {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector('.selection-check-confirm').focus();
+}
+
 const findingDividers = ['AND', 'OR', 'AND/OR'];
 
 function splitPromptToItems(value) {
@@ -3641,6 +3696,7 @@ function splitPromptToItems(value) {
           lineBreak: !!v?.lineBreak,
           rationale: String(v?.rationale || ''),
           rationaleHtml: sanitizeRationaleHtml(v?.rationaleHtml),
+          selectionCheck: String(v?.selectionCheck || '').trim().slice(0,500),
           abnormal: !!v?.abnormal,
           ...(typeof v?.consultEdit?.text === 'string' && {
             consultEdit: {text:v.consultEdit.text, checked:!!v.consultEdit.checked}
@@ -4730,7 +4786,7 @@ function importPathwayNotes(config) {
 
 const consultChecklistEdits = new WeakMap();
 
-function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false, rationaleHtml = '', category = '', consultEdit = null) {
+function createChecklistRow(container, text = '', checked = false, lineBreak = false, rationale = '', abnormal = false, rationaleHtml = '', category = '', consultEdit = null, selectionCheck = '') {
   const list = container.querySelector(':scope > .checklist-list');
   if (!list) return;
 
@@ -4739,6 +4795,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   if (consultEdit) consultChecklistEdits.set(row, consultEdit);
   row.dataset.selected = checked ? 'true' : 'false';
   row.dataset.lineBreak = lineBreak ? 'true' : 'false';
+  row.dataset.selectionCheck = String(selectionCheck || '').trim().slice(0,500);
 
   if (checked) {
     row.classList.add('selected');
@@ -4847,6 +4904,27 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   rationaleBtn.type = 'button';
   rationaleBtn.className = 'checklist-menu-action';
   optionsMenu.appendChild(rationaleBtn);
+  const selectionCheckBtn = document.createElement('button');
+  selectionCheckBtn.type = 'button';
+  selectionCheckBtn.className = 'checklist-menu-action';
+  selectionCheckBtn.textContent = row.dataset.selectionCheck ? 'Edit check prompt' : 'Add check prompt';
+  selectionCheckBtn.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    optionsMenu.hidden = true;
+    openSelectionCheckEditor(input.value, row.dataset.selectionCheck, value => {
+      const previous = row.dataset.selectionCheck;
+      if (value === previous) return;
+      offerChecklistUndo('check prompt edit', () => {
+        row.dataset.selectionCheck = previous;
+        selectionCheckBtn.textContent = previous ? 'Edit check prompt' : 'Add check prompt';
+      });
+      row.dataset.selectionCheck = value;
+      selectionCheckBtn.textContent = value ? 'Edit check prompt' : 'Add check prompt';
+      markTemplateDirty();
+    }, note);
+  });
+  optionsMenu.appendChild(selectionCheckBtn);
   const abnormalBtn = document.createElement('button');
   abnormalBtn.type = 'button';
   abnormalBtn.className = 'checklist-menu-action';
@@ -5035,6 +5113,16 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     );
   };
 
+  let selectionCheckTimer;
+  const scheduleSelectionCheck = () => {
+    clearTimeout(selectionCheckTimer);
+    if (!row.dataset.selectionCheck) return;
+    selectionCheckTimer = setTimeout(() => {
+      if (!row.isConnected || row.dataset.selected !== 'true' || row.classList.contains('editing')) return;
+      openSelectionCheckPrompt(input.value, row.dataset.selectionCheck, () => setSelected(false), note);
+    }, 250);
+  };
+
   const toggleSelected = () => {
     if (row.classList.contains('editing')) return;
 
@@ -5043,6 +5131,8 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
 
     offerChecklistUndo('note selection', () => setSelected(currentlySelected));
     setSelected(!currentlySelected);
+    if (currentlySelected) clearTimeout(selectionCheckTimer);
+    else scheduleSelectionCheck();
   };
 
   let beforeClickUndo, clickUndo;
@@ -5116,6 +5206,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
   let beforeEditing, quickEdit;
   function startEditing(forConsult = false) {
     if (!input.readOnly) return;
+    clearTimeout(selectionCheckTimer);
     optionsMenu.hidden = true;
     hideRationalePreview(rationaleIndicator);
     beforeEditing = input.value;
@@ -5152,6 +5243,7 @@ function createChecklistRow(container, text = '', checked = false, lineBreak = f
     row.classList.remove('editing');
     autoGrowChecklistTextarea(input);
     setSelected(selectForConsult || wasSelected);
+    if (selectForConsult && !wasSelected) scheduleSelectionCheck();
   }
 
   input.addEventListener('blur', () => finishEditing(!quickEdit));
@@ -5358,7 +5450,8 @@ function initEditableChecklist(id, seedItems = []) {
     !!item.abnormal,
     item.rationaleHtml || '',
     item.category || '',
-    item.consultEdit
+    item.consultEdit,
+    item.selectionCheck || ''
   );
 });
   refreshFindingCounts(container);
@@ -5407,6 +5500,7 @@ function getChecklistItems(id, singleRow = null, {forTemplate = false, includeCo
         lineBreak: hasLineBreak,
         rationale: row.dataset.rationale || '',
         ...(row.dataset.rationaleHtml ? { rationaleHtml: row.dataset.rationaleHtml } : {}),
+        ...(row.dataset.selectionCheck ? { selectionCheck: row.dataset.selectionCheck } : {}),
         abnormal: row.dataset.abnormal === 'true'
       };
     })
@@ -7893,6 +7987,7 @@ function setupNoteLibrary() {
       more.append(el('summary',item.category || 'Note details'));
       const category = field(more,'Category',item.category);
       const rationale = field(more,'Rationale',item.rationale,'textarea');
+      const selectionCheck = field(more,'Check prompt on selection',item.selectionCheck,'textarea');
       const abnormal = check(more,'Abnormal marker',!!item.abnormal);
       const line = check(more,'Start on new line',!!item.lineBreak);
       card.append(more);
@@ -7900,7 +7995,7 @@ function setupNoteLibrary() {
       editors.push(()=>{
         if (!include.checked) return [];
         const note = {text:text.value.trim(),category:category.value.trim(),rationale:rationale.value.trim(),
-          abnormal:abnormal.checked,lineBreak:line.checked};
+          selectionCheck:selectionCheck.value.trim().slice(0,500),abnormal:abnormal.checked,lineBreak:line.checked};
         if (item.rationaleHtml && note.rationale === item.rationale) note.rationaleHtml = sanitizeRationaleHtml(item.rationaleHtml);
         return [note];
       });
@@ -7930,6 +8025,7 @@ function setupNoteLibrary() {
       const tags = [item.category,item.abnormal && 'Abnormal',item.lineBreak && 'New line'].filter(Boolean);
       if (tags.length) card.append(el('small',tags.join(' · ')));
       if (item.rationale) card.append(el('p',item.rationale));
+      if (item.selectionCheck) card.append(el('p','Check prompt: '+item.selectionCheck));
       body.append(card);
       return box;
     });
@@ -7949,7 +8045,7 @@ function setupNoteLibrary() {
           if (!added) rememberChecklist(container,'library insertion');
           seen.add(normalize(item.text));
           createChecklistRow(container,item.text,false,!!item.lineBreak,item.rationale || '',
-            !!item.abnormal,sanitizeRationaleHtml(item.rationaleHtml),item.category || '');
+            !!item.abnormal,sanitizeRationaleHtml(item.rationaleHtml),item.category || '',null,item.selectionCheck || '');
           added++;
         });
         if (!added) {
@@ -8284,6 +8380,27 @@ if (authReturnDraft) {
 .rationale-dialog .rationale-editor-text:focus { outline: 2px solid var(--ohcon-selection-edge,#b18aa4); outline-offset: 2px; }
 .rationale-editor-hint { margin: 8px 0 18px; color: var(--soft); font-size: 12px; }
 .rationale-dialog .dose-modal-actions { flex-wrap: wrap; }
+.selection-check-dialog {
+  width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+  border: 1px solid rgba(116, 75, 153, .3);
+  background: #fffafc;
+}
+.selection-check-dialog::backdrop { background: rgba(35, 20, 45, .4); }
+.selection-check-dialog label { display: block; margin: 0 0 8px; font-weight: 600; }
+.selection-check-dialog textarea {
+  width: 100%; min-height: 100px; box-sizing: border-box; resize: vertical;
+  padding: 10px 12px; border: 1px solid var(--stroke); border-radius: 12px;
+  background: #fff; color: var(--text); font: inherit;
+}
+.selection-check-dialog .selection-check-message {
+  margin: 0 0 20px; white-space: pre-wrap; overflow-wrap: anywhere;
+  color: #53316f; font-size: 17px; font-weight: 600;
+}
+.selection-check-dialog .dose-modal-actions { margin-top: 18px; }
+.selection-check-dialog .selection-check-confirm {
+  background: #74469c; color: #fff; border-color: #74469c;
+}
 .checklist-rationale-indicator {
   position: relative; z-index: 3;
   width: 14px; height: 14px; min-width: 14px; min-height: 14px;
