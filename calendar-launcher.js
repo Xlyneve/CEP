@@ -436,7 +436,7 @@
       if (!rect) return;
       const ring = document.createElement('div');
       ring.className = 'cep-day-spotlight';
-      ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483600;border-radius:16px;box-shadow:0 0 0 2px #fff,0 0 25px 5px #ffffffaa,0 0 0 100vmax #20152955';
+      ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483600;border-radius:16px;box-shadow:0 0 0 5px #fff,0 0 25px 6px #ffffffaa,0 0 0 100vmax #20152955';
       Object.assign(ring.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
       const hint = document.createElement('span');
       hint.textContent = '👀 Don’t forget to check today’s notes!';
