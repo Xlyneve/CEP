@@ -989,7 +989,7 @@
       @layer npres-tools {
         #medTools {
           position: sticky; top: env(safe-area-inset-top, 0px); z-index: 600;
-          display: grid !important; grid-template-columns: minmax(0,1fr) auto auto auto;
+          display: grid !important; grid-template-columns: minmax(0,1fr) auto auto auto auto;
           align-items: center !important; padding: 8px !important; border-radius: 16px; gap: 6px !important;
           background: var(--cep-card-surface, var(--quick-panel, #f9f7f4)) !important;
           backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
@@ -1016,7 +1016,7 @@
         #medicationStatus { color:var(--quick-ink,var(--theme-ink)) !important; }
         @media (max-width:600px) {
           #medTools { grid-template-columns:1fr auto auto; }
-          #medTools input { grid-column:1 / -1; }
+          #medTools input, #medTools #allergyButton { grid-column:1 / -1; }
           #medTools #addCardBtn { justify-self:start; width:42px !important; }
           .card-container { grid-template-columns:minmax(0,1fr) !important; }
         }
@@ -1143,6 +1143,7 @@
 
     <div class="controls" id="medTools">
       <input type="text" id="searchInput" placeholder="Search medications..." />
+      <button type="button" id="allergyButton" aria-haspopup="dialog">Allergy checker</button>
       <button id="addCardBtn" disabled onclick="addRow()" aria-label="Add medication" title="Add Card">＋</button>
       <button id="expandMeds" type="button" disabled>Expand all</button>
       <span id="medHistory"></span>
@@ -1158,6 +1159,89 @@
       Loading medication data…
     </div>
 
+    <dialog id="allergyDialog" aria-labelledby="allergyTitle">
+      <header>
+        <strong id="allergyTitle">Allergy checker</strong>
+        <button type="button" id="allergyClear">Clear all</button>
+        <button type="button" id="allergyClose" aria-label="Close allergy checker">×</button>
+      </header>
+      <div class="allergy-body">
+        <div id="allergyList"></div>
+        <p>Check NZ medicine names and selected allergy rules. Verify the product before prescribing.</p>
+        <form autocomplete="off">
+          <label>Reported medicine or allergy class
+            <input name="medicine" placeholder="Generic or brand name" maxlength="120" required autofocus>
+          </label>
+          <div id="allergyMatches"></div>
+          <div id="allergyChoice" hidden>
+            <strong></strong>
+            <small></small>
+            <label>Known culprit ingredient
+              <select name="ingredient"></select>
+            </label>
+          </div>
+          <div class="allergy-questions">
+            <label>What happened?
+              <select name="reaction" required>
+                <option value="">Choose reaction</option>
+                <option value="anaphylaxis">Anaphylaxis, swelling or breathing difficulty</option>
+                <option value="hives">Hives or urticaria</option>
+                <option value="severe">Severe skin reaction (SJS, TEN or DRESS)</option>
+                <option value="rash">Mild rash without systemic symptoms</option>
+                <option value="confirmed">Confirmed allergy, other reaction</option>
+                <option value="intolerance">Side effect only (e.g. nausea)</option>
+                <option value="unknown">Unsure or other reaction</option>
+              </select>
+            </label>
+            <label>When did it start?
+              <select name="timing" required>
+                <option value="">Choose timing</option>
+                <option value="immediate">Immediate (within an hour)</option>
+                <option value="delayed">Delayed (hours to days later)</option>
+                <option value="unknown">Unsure</option>
+              </select>
+            </label>
+          </div>
+          <p id="allergyError" role="alert"></p>
+          <button type="submit">Add allergy &amp; check</button>
+        </form>
+        <section id="allergyResults" aria-live="polite"></section>
+        <p>Warnings apply to card titles only. Clear all before the next patient. Closing this panel keeps the warnings until you reload the page.</p>
+        <a href="https://www.medsafe.govt.nz/DbSearch/InfoSearch" target="_blank" rel="noopener">Check a medicine on Medsafe ↗</a>
+        <a href="https://schedule.pharmac.govt.nz/pub/schedule/archive/Schedule_2026-12.xml" target="_blank" rel="noopener">NZ community schedule ↗</a>
+      </div>
+    </dialog>
+    <style>
+      #medTools #allergyButton { background:#f5e6ff !important; color:#542477 !important; border-color:#cdb1e7 !important; font-weight:700; }
+      #medTools #allergyButton.active { background:#ffebdf !important; color:#8a320e !important; }
+      #allergyDialog { width:min(650px,94vw); max-height:90dvh; padding:0; border:0; border-radius:20px; background:#fcfbff; color:#30273e; box-shadow:0 18px 60px #27123344; }
+      #allergyDialog[open] { display:flex; flex-direction:column; }
+      #allergyDialog::backdrop { background:#241f3b80; }
+      #allergyDialog header { padding:14px 18px; background:#553679; color:white; display:flex; gap:8px; align-items:center; }
+      #allergyTitle { margin-right:auto; font-size:1.12rem; }
+      #allergyDialog .allergy-body { overflow:auto; padding:16px 20px; font-size:15px; line-height:1.45; }
+      #allergyDialog label { display:block; margin:10px 0; font-weight:600; }
+      #allergyDialog :is(input,select,button) { padding:10px; border:1px solid #d7cfe4; border-radius:10px; background:white; color:#34254b; font:inherit; }
+      #allergyDialog :is(input,select) { width:100%; margin-top:5px; box-sizing:border-box; min-width:0; font-weight:400; }
+      #allergyDialog button { cursor:pointer; }
+      #allergyDialog button[type=submit] { background:#603886; color:white; font-weight:700; width:100%; }
+      #allergyDialog small { display:block; color:#645874; margin-top:3px; }
+      #allergyDialog a { color:#5c3188; text-decoration:underline; margin-right:10px; }
+      #allergyDialog .allergy-questions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:8px; }
+      #allergyMatches { display:grid; gap:4px; max-height:210px; overflow:auto; }
+      #allergyMatches button { text-align:left; }
+      #allergyChoice, .allergy-entry { background:#f1ebfa; padding:12px; border-radius:12px; }
+      .allergy-entry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px; overflow-wrap:anywhere; }
+      #allergyError { color:#992a3d; }
+      #allergyResults { scroll-margin:12px; }
+      #allergyResults article { border-bottom:1px solid #e2dbea; padding:10px 0; }
+      #allergyResults p { margin:6px 0; }
+      #allergyResults h4, #cardContainer .allergy-flag { border-radius:9px; padding:8px 10px; font-weight:700; }
+      #cardContainer .allergy-flag { margin:4px 0; text-align:left; font-size:.88rem; cursor:pointer; border:0; width:100%; overflow-wrap:anywhere; }
+      #allergyResults .avoid, #cardContainer .allergy-flag.avoid { background:#ffe0e4 !important; color:#941f38 !important; }
+      #allergyResults .review, #cardContainer .allergy-flag.review { background:#ffedcd !important; color:#78420c !important; }
+    </style>
+    <script type="module" src="allergy-panel.js?v=1"></script>
     <script type="module">
       import { getDocFromServer, doc }
         from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
