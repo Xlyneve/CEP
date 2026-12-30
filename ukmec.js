@@ -129,7 +129,7 @@
   const questions = [
     ['Which method are you assessing?', methods],
     ['Starting or continuing this method?', ['Starting', 'Continuing']],
-    ['Age in completed years (after first period)'],
+    ['How old is the patient today?'],
     ...groups.map(([, title, rows]) => [title, [...rows.map(row => row[0]), 'None of these'], true]),
     ['Any other conditions or uncertainty?', ['No', 'Yes or unsure']],
     ['Taking any medication or supplements?', ['No', 'Yes or unsure']]
@@ -240,7 +240,10 @@
     const heading = add('h2', title);
     heading.id = 'ukmecQuestion';
     if (!options) {
+      const hint = add('p', 'Enter their age at their last birthday. For example, if they are 27 and had their first period at 12, enter 27.');
+      hint.id = 'ukmecAgeHint';
       const input = add('input', '');
+      input.setAttribute('aria-describedby', hint.id);
       input.type = 'number';
       input.min = 1;
       input.max = 120;
@@ -251,7 +254,6 @@
       return;
     }
     if (multiple) add('small', 'Select all that apply.');
-    if (step === 2) add('p', 'Enter the patient’s current age.');
     if (step === 3) add('p', 'For recent births, select the postpartum interval and any applicable IUD timing or breastfeeding options.');
     if (step === 5) add('p', 'Use consistently elevated measurements. Choose the higher stage if either systolic or diastolic pressure qualifies.');
     options.forEach((label, index) => {
