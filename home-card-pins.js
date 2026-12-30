@@ -613,6 +613,58 @@
   document.addEventListener('keyup',event=>{if(event.key==='Shift')pinShiftHeld=false;},true);
   window.addEventListener('blur',()=>{pinShiftHeld=false;});
 
+  function installHoldToUnpin(widget, content, key) {
+    let hold;
+    let suppressClick = false;
+    const cancel = () => {
+      if (!hold) return;
+      clearTimeout(hold.timer);
+      hold.progress.remove();
+      hold.events.abort();
+      hold = null;
+    };
+    const move = event => {
+      if (hold && event.pointerId === hold.id &&
+          Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancel();
+    };
+    content.addEventListener('pointerdown', event => {
+      cancel();
+      suppressClick = false;
+      if (!event.isPrimary || event.button !== 0 || event.shiftKey ||
+          widget.classList.contains('editing-note') ||
+          event.target.closest('a,button,input,textarea,select,[contenteditable="true"],[data-concept],.cep-shared-definition,.pn-definition,.cep-xgpt-concept,.xgpt-concept-link')) return;
+      const events = new AbortController();
+      const options = {capture:true, signal:events.signal};
+      const progress = document.createElement('div');
+      progress.setAttribute('aria-hidden','true');
+      progress.style.cssText = 'position:absolute;inset:0 0 auto;height:4px;background:#7753bd;z-index:10;pointer-events:none;transform-origin:left;';
+      widget.append(progress);
+      progress.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}], {duration:3000,fill:'forwards'});
+      hold = {events, progress, id:event.pointerId, x:event.clientX, y:event.clientY};
+      document.addEventListener('pointermove', move, options);
+      for (const type of ['pointerup','pointercancel','pointerdown','scroll','visibilitychange']) {
+        document.addEventListener(type, cancel, options);
+      }
+      window.addEventListener('blur', cancel, options);
+      hold.timer = setTimeout(async () => {
+        cancel();
+        if (!widget.isConnected || !pins.has(key) || widget.classList.contains('editing-note')) return;
+        suppressClick = true;
+        try { await unpin(key); }
+        catch { message('Could not unpin. Please try again.'); }
+      }, 3000);
+    }, true);
+    content.addEventListener('contextmenu', event => {
+      if (hold) event.preventDefault();
+    }, true);
+    content.addEventListener('click', event => {
+      if (!suppressClick || !event.detail) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClick = false;
+    }, true);
+    content.setAttribute('aria-description','Hold for three seconds to unpin from Home.');
+  }
   function installPinCornerDrag(widget,handle,key){
     let active=false;
     const begin=event=>{
@@ -743,6 +795,7 @@
       if(!widget){
         widget=document.createElement('section');widget.className='cep-home-pin';widget.dataset.pinKey=pin.key;widget.style.zIndex=String(++layer);
         const content=document.createElement('div');content.className='cep-home-pin-content';widget.append(content);installPinZoom(widget,pin.key);
+        installHoldToUnpin(widget,content,pin.key);
         const resize=document.createElement('button');resize.type='button';resize.className='cep-home-pin-resize';resize.setAttribute('aria-label','Move pinned note; hold Shift to resize');resize.title='Drag to move; Shift-drag to resize';sizeCornerControl(resize);widget.append(resize);
         installPinCornerDrag(widget,resize,pin.key);
         resize.addEventListener('keydown',event=>{
@@ -753,7 +806,7 @@
         });
         if(pin.collection==='notebookNotes'){
           content.tabIndex=0;
-          content.setAttribute('aria-description','Shift-click, press Enter or double-tap to edit this note.');
+          content.setAttribute('aria-description','Shift-click, press Enter or double-tap to edit this note. Hold for three seconds to unpin from Home.');
           let lastTap=null;
           content.addEventListener('click',event=>{
             if(event.button!==0||event.target.closest('a,button,input,textarea,select,[data-concept],[contenteditable="true"]'))return;
