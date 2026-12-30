@@ -4328,6 +4328,7 @@ html:root body.cep-search-embed #universalSearchPanel{position:fixed!important;i
       ).size;
       status.textContent = matches.length
         ? `${showingSimilar ? 'No exact matches · showing ' : ''}${matches.length}${matches.length === 30 ? '+' : ''} ${showingSimilar ? 'similar ' : ''}result${matches.length === 1 ? '' : 's'}`
+        : window.cepHomeSearchLoading?.() ? 'Searching saved notes...'
         : `No matching notes found · ${loadedSectionCount} saved-note section${loadedSectionCount === 1 ? '' : 's'} loaded`;
       if (!matches.length) { loading.remove(); return; }
       const stage = document.createElement('div');
@@ -5877,8 +5878,11 @@ const firebaseConfig = {
       if (error?.code !== 'auth/popup-closed-by-user') console.warn('Xgpt sign-in failed.', error);
     } finally { button.disabled = false; button.textContent = 'Sign in to Xgpt'; }
   });
-  // Read saved notes only when search is used, once per Home document.
-  let savedSearchPromise;
+  // Search owns its reads. Keep one in-flight or completed load per collection.
+  const savedSearchLoads = new Map();
+  const pendingSearchSources = new Set();
+  window.cepHomeSearchLoading = () => pendingSearchSources.size > 0;
+  const searchPanel = document.getElementById('universalSearchPanel');
   const refreshInvalidatedHomeSearch = event => {
     const invalidationPrefix = 'cep-search-cache-invalidated:';
     const storageKey = String(event?.key || '');
@@ -5889,12 +5893,17 @@ const firebaseConfig = {
       ? (storageKey.startsWith(invalidationPrefix) ? storageKey.slice(invalidationPrefix.length) : '')
       : String(event?.detail?.dataset || '');
     if (!dataset || dataset.startsWith('main:')) {
-      savedSearchPromise = null;
-      void loadSavedSearchNotes();
+      for (const source of searchSources) {
+        if (dataset && dataset !== 'main:' && dataset !== 'main:' + source.collection) continue;
+        if (!savedSearchLoads.delete(source.collection)) continue;
+        source.generation = null;
+        pendingSearchSources.delete(source.collection);
+        if (!searchPanel.hidden) void loadSearchSource(source);
+      }
     }
     if (!dataset || dataset.startsWith('xgpt:')) {
       chatgptSearchPromise = null;
-      void loadChatgptSearchNotes();
+      if (!searchPanel.hidden) void loadChatgptSearchNotes();
     }
   };
   window.addEventListener('cep-search-cache-invalidated', refreshInvalidatedHomeSearch);
@@ -5902,10 +5911,24 @@ const firebaseConfig = {
   window.addEventListener('pageshow', event => {
     if (event.persisted) refreshInvalidatedHomeSearch({ detail: { dataset: 'main:' } });
   });
-  const loadSavedSearchNotes = (forceRefresh = false) => savedSearchPromise ||= Promise.all(searchSources.map(async source => {
+  function loadSearchSource(source, forceRefresh = false) {
+    const pending = savedSearchLoads.get(source.collection);
+    if (pending && !forceRefresh) return pending;
+    pendingSearchSources.add(source.collection);
+    const task = fetchSearchSource(source, forceRefresh).finally(() => {
+      if (savedSearchLoads.get(source.collection) === task) pendingSearchSources.delete(source.collection);
+    });
+    savedSearchLoads.set(source.collection, task);
+    return task;
+  }
+
+  async function fetchSearchSource(source, forceRefresh) {
+    const generation = {};
+    source.generation = generation;
     try {
       const userId = getAuth(app).currentUser?.uid || 'signed-in';
-      const documents = await loadPersistentSearchDocuments(db, source.collection, `main:${userId}`, { forceRefresh: forceRefresh === true });
+      const publishDocuments = documents => {
+      if (source.generation !== generation || getAuth(app).currentUser?.uid !== userId) return false;
       const entries = documents.map((note, sourceIndex) => {
         const data = note.data;
         const savedTitle = htmlToMultilineText(data.title).replace(/\s+/g, ' ').trim();
@@ -5941,21 +5964,36 @@ const firebaseConfig = {
           record: { id: note.id, data }
         };
       });
-      window.addUniversalSearchPages?.(
-        entries.length ? entries : [{ file: source.file, title: source.title, text: '' }]
-      );
+      const published=entries.length ? entries : [{file:source.file,title:source.title,text:''}];
+      window.addUniversalSearchPages?.(published);
       return true;
+      };
+      const documents=await loadPersistentSearchDocuments(db,source.collection,`main:${userId}`,{
+        forceRefresh:forceRefresh===true,waitForCacheWrite:false,
+        staleWhileRevalidate:forceRefresh!==true,
+        onUpdate:publishDocuments
+      });
+      return publishDocuments(documents);
     } catch (error) {
       console.warn(`Universal search could not load ${source.collection}.`, error);
+      if (source.generation === generation) {
+        pendingSearchSources.delete(source.collection);
+        savedSearchLoads.delete(source.collection);
+      }
       return false;
     }
-  }));
+  }
+
+  const loadSavedSearchNotes = (forceRefresh = false) =>
+    Promise.all(searchSources.map(source => loadSearchSource(source, forceRefresh === true)));
   window.cepUniversalLazyLoaders.push(loadSavedSearchNotes);
+  // Start on search intent, leaving dashboard startup free of collection reads.
+  const searchButton = document.getElementById('universalSearchButton');
+  searchButton?.addEventListener('pointerenter', () => void loadSavedSearchNotes(), {once:true});
+  if (!searchPanel.hidden && !new URLSearchParams(location.search).has('cepSearchEmbed')) void loadSavedSearchNotes();
+
   window.refreshCepHomeSearch = async () => {
-    // Finish any initial loads before replacing them, so older responses cannot
-    // overwrite the manually refreshed index or its persistent cache.
-    await Promise.allSettled([savedSearchPromise, chatgptSearchPromise].filter(Boolean));
-    savedSearchPromise = null;
+    await Promise.allSettled([...savedSearchLoads.values(), chatgptSearchPromise].filter(Boolean));
     chatgptSearchPromise = null;
     const [sources] = await Promise.all([
       loadSavedSearchNotes(true),
