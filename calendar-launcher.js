@@ -402,6 +402,8 @@
   }
   let endSpotlight;
   const spotlightIntervalMs = 2 * 60 * 60 * 1000;
+  let lastSpotlightAt = 0;
+  let refreshSpotlightPending = performance.getEntriesByType?.('navigation')?.[0]?.type === 'reload';
   function spotlightToday() {
     if (!panel || document.hidden || panel.classList.contains('is-minimized')) return;
     const frame = panel.querySelector('iframe');
@@ -417,9 +419,9 @@
       if (!panel || !frame.isConnected || document.hidden || !day.isConnected || !day.classList.contains('has-note') ||
           !day.classList.contains('today') || panel.classList.contains('is-minimized')) return;
       try {
-        const lastShown = Number(localStorage.getItem(key));
-        if (lastShown && Date.now() - lastShown < spotlightIntervalMs) return;
+        lastSpotlightAt = Math.max(lastSpotlightAt,Number(localStorage.getItem(key)) || 0);
       } catch {}
+      if (!refreshSpotlightPending && lastSpotlightAt && Date.now() - lastSpotlightAt < spotlightIntervalMs) return;
       function visibleDayRect() {
         const frameRect = frame.getBoundingClientRect();
         const dayRect = day.getBoundingClientRect();
@@ -447,14 +449,13 @@
       document.body.append(ring);
       const half = hint.offsetWidth/2+5;
       hint.style.left = Math.max(half,Math.min(innerWidth-half,rect.left+rect.width/2))+'px';
-      let positionFrame;
+      let positionTimer;
       const followDay = () => {
         const current = visibleDayRect();
         if (!current || !day.isConnected) { endSpotlight?.(); return; }
         Object.assign(ring.style,{left:current.left+'px',top:current.top+'px',width:current.width+'px',height:current.height+'px'});
         hint.style.top = Math.max(6,current.top-42)+'px';
         hint.style.left = Math.max(half,Math.min(innerWidth-half,current.left+current.width/2))+'px';
-        positionFrame = requestAnimationFrame(followDay);
       };
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const fade = ring.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.8},{opacity:0}],3000);
@@ -462,20 +463,22 @@
       const events = new AbortController();
       endSpotlight = () => {
         events.abort();
-        cancelAnimationFrame(positionFrame);
+        clearInterval(positionTimer);
         fade.cancel();
         if (zoom) zoom.cancel();
         ring.remove();
         endSpotlight = null;
       };
       fade.onfinish = endSpotlight;
-      positionFrame = requestAnimationFrame(followDay);
+      positionTimer = setInterval(followDay,100);
       for (const target of [window,frame.contentWindow]) {
         for (const type of ['pointerdown','keydown']) {
           target.addEventListener(type,endSpotlight,{capture:true,passive:true,signal:events.signal});
         }
       }
-      try { localStorage.setItem(key,String(Date.now())); } catch {}
+      lastSpotlightAt = Date.now();
+      refreshSpotlightPending = false;
+      try { localStorage.setItem(key,String(lastSpotlightAt)); } catch {}
     }
     requestAnimationFrame(show);
   }
