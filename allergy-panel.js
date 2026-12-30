@@ -1,3 +1,4 @@
+import { antibioticFamilies } from './antibiotic-families.js?v=1';
 import { createIndex, assess } from './allergy-checker.js?v=1';
 
 const dialog = document.getElementById('allergyDialog');
@@ -70,6 +71,8 @@ function suggest() {
     const names = item.brands?.map(brand => brand.label) || [];
     const button = add(matches, 'button', item.name);
     button.type = 'button';
+    const family = antibioticFamilies(item.name).map(row => row.label).join(' / ');
+    if (family) add(button, 'small', family);
     if (names.length) add(button, 'small', names.join(' · '));
     button.onclick = () => choose(item);
   }
@@ -81,7 +84,7 @@ function resetForm() {
   search.focus();
 }
 
-function flagCard(card) {
+export function flagCard(card) {
   card.querySelector('.allergy-flag')?.remove();
   if (!entries.length || !index) return;
   const name = card.querySelector('.med-name');
@@ -144,6 +147,9 @@ function update() {
       for (const {item, warnings} of rows) {
         const card = add(results, 'article', '');
         add(card,'strong', item.name);
+        for (const family of antibioticFamilies(item.name)) {
+          link(add(card, 'small', ''), family.label, family.url);
+        }
         const brands = add(card, 'div', '', 'allergy-brands');
         for (const brand of item.brands) link(brands, brand.label, brand.url);
         for (const warning of warnings) {
@@ -157,7 +163,7 @@ function update() {
   document.querySelectorAll('#cardContainer .med-card').forEach(flagCard);
 }
 
-trigger.onclick = async () => {
+export async function openAllergyPanel() {
   dialog.showModal();
   if (!lookup) {
     search.disabled = true;
@@ -176,7 +182,7 @@ trigger.onclick = async () => {
     lookup = null;
     error.textContent = 'Could not load the medicine index. Close and try again.';
   }
-};
+}
 
 search.addEventListener('input', suggest);
 form.addEventListener('submit', event => {
@@ -215,16 +221,3 @@ window.addEventListener('pagehide', () => {
   update();
   if (dialog.open) dialog.close();
 });
-const container = document.getElementById('cardContainer');
-new MutationObserver(records => {
-  if (!entries.length) return;
-  const changed = new Set();
-  for (const record of records) {
-    if (record.target === container) {
-      for (const node of record.addedNodes) if (node.matches?.('.med-card')) changed.add(node);
-    } else if (record.target.parentElement?.closest('.med-name') || record.target.closest?.('.med-name')) {
-      changed.add(record.target.parentElement.closest('.med-card'));
-    }
-  }
-  changed.forEach(card => { if (card?.isConnected) flagCard(card); });
-}).observe(container, {childList:true, subtree:true, characterData:true});

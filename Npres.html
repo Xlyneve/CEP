@@ -1149,6 +1149,7 @@
       <span id="medHistory"></span>
     </div>
 
+    <datalist id="medicationTagOptions"></datalist>
     <div id="cardContainer" class="card-container"></div>
     <div
       id="medicationStatus"
@@ -1236,6 +1237,11 @@
       #allergyResults { scroll-margin:12px; }
       #allergyResults article { border-bottom:1px solid #b8c8d7; padding:10px 0; }
       #allergyResults p { margin:6px 0; }
+      #cardContainer .antibiotic-family {
+        display:inline-block; border-radius:8px; padding:4px 8px; margin:3px 0;
+        background:#e2f1fa !important; color:#163f60 !important; -webkit-text-fill-color:currentColor !important;
+        font-size:.82rem; font-weight:600;
+      }
       #allergyResults h4, #cardContainer .allergy-flag { border-radius:9px; padding:8px 10px; font-weight:700; }
       #cardContainer .allergy-flag { margin:4px 0; text-align:left; font-size:.88rem; cursor:pointer; border:0; width:100%; overflow-wrap:anywhere; }
       #allergyResults .avoid, #cardContainer .allergy-flag.avoid { background:#ffe5e8 !important; color:#88172a !important; border-left:5px solid #bc243e !important; }
@@ -1257,15 +1263,29 @@
       #allergyResults p.review { padding:10px; }
       #allergyDialog :is(input,select) { font-size:16px; }
     </style>
-    <script type="module" src="allergy-panel.js?v=1"></script>
     <script type="module">
       import { getDocFromServer, doc }
         from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+      import { labelAntibiotics } from "./antibiotic-families.js?v=1";
       import { historyFor } from "./record-history.js?v=2";
       let tableReference, notesDocumentReference, historyStore, tableBase, notesBase;
       let savingTable = false;
       const expanded = new WeakMap();
+      const allergyButton = document.getElementById("allergyButton");
+      let allergyPanel;
+      allergyButton.addEventListener("click", async () => {
+        if (allergyButton.disabled) return;
+        allergyButton.disabled = true;
+        try {
+          allergyPanel ??= await import("./allergy-panel.js?v=3");
+          await allergyPanel.openAllergyPanel();
+        } catch {
+          document.getElementById("medicationStatus").textContent = "Could not open the allergy checker. Try again.";
+        } finally {
+          allergyButton.disabled = false;
+        }
+      });
       const expandButton = document.getElementById("expandMeds");
       const noteDraft = () => ["noteTitleInput","noteBodyInput"].some(id => document.getElementById(id).value.trim());
       const editingCard = () => medicationRows.some(row => row.isEditing);
@@ -1470,8 +1490,11 @@
       }
 
       function hasVisibleMedicationContent(html) {
+        if (!html) return false;
+        html = String(html);
+        if (!html.includes('<') && !html.includes('&')) return /[^\s\u200B-\u200D\uFEFF]/.test(html);
         const content = document.createElement("div");
-        content.innerHTML = String(html || "");
+        content.innerHTML = html;
         content.querySelectorAll("script, style, template").forEach(node => node.remove());
         const text = (content.textContent || "").replace(/[\s\u200B-\u200D\uFEFF]/g, "");
         return Boolean(text || content.querySelector("img, svg, video, audio, iframe, canvas, hr"));
@@ -1508,7 +1531,10 @@
         refreshMedicationTagOptions();
 
         const container = document.getElementById("cardContainer");
-        container.innerHTML = "";
+        const fragment = document.createDocumentFragment();
+        const options = document.getElementById("medicationTagOptions");
+        const tagHtml = buildMedicationTagOptions();
+        if (options.innerHTML !== tagHtml) options.innerHTML = tagHtml;
 
         rowsData.forEach((rowData, index) => {
           const card = document.createElement("div");
@@ -1613,7 +1639,7 @@ ${
     <input
   class="med-card-tag-input"
   type="text"
-  list="medicationTagOptions-${index}"
+  list="medicationTagOptions"
   value="${escapeMedicationTagAttribute(medicationTag)}"
   placeholder="Type or select tag..."
       maxlength="60"
@@ -1621,10 +1647,6 @@ ${
       onclick="event.stopPropagation()"
       onkeydown="handleMedicationTagKeydown(event, ${index})"
     />
-	
-	<datalist id="medicationTagOptions-${index}">
-  ${buildMedicationTagOptions()}
-</datalist>
 
     <button
       class="med-card-tag-save"
@@ -1683,9 +1705,12 @@ ${
             };
           }
           setupCardLongPress(card, index);
-          container.appendChild(card);
+          labelAntibiotics(card);
+          allergyPanel?.flagCard(card);
+          fragment.appendChild(card);
         });
 
+        container.replaceChildren(fragment);
         attachCardEditors();
         applySearchFilter();
       }
@@ -1830,6 +1855,10 @@ ${
 
             if (!medicationRows[index] || !key) return;
             medicationRows[index][key] = this.innerHTML.trim();
+            if (key === "medication") {
+              labelAntibiotics(card);
+              allergyPanel?.flagCard(card);
+            }
 
             card.dataset.search = buildSearchBlob(medicationRows[index]);
 
@@ -1923,14 +1952,15 @@ ${
       }
 
       function applySearchFilter() {
-        const cards = document.querySelectorAll(".med-card");
+        const cards = document.getElementById("cardContainer").children;
         const term = currentSearchTerm.trim().toLowerCase();
 
-        cards.forEach((card) => {
+        for (const card of cards) {
           const searchable = card.dataset.search || "";
           const match = !term || searchable.includes(term);
-          card.classList.toggle("hidden-card", !match && !medicationRows[card.dataset.index]?.isEditing);
-        });
+          const hidden = !match && !medicationRows[card.dataset.index]?.isEditing;
+          if (card.classList.contains("hidden-card") !== hidden) card.classList.toggle("hidden-card", hidden);
+        }
         refreshExpandButton();
       }
 
@@ -2575,24 +2605,15 @@ ${
         });
       }
 
-      window.addEventListener("load", async () => {
-        try {
-          await openPrescribing();
-        } catch (error) {
-          document.getElementById("medicationStatus").textContent = "Could not open NPress. " + error.message;
-        }
-
-        const searchInput = document.getElementById("searchInput");
-        if (searchInput) {
-          searchInput.addEventListener("input", () => {
-            clearTimeout(searchDebounceTimer);
-            searchDebounceTimer = setTimeout(() => {
-              currentSearchTerm = searchInput.value || "";
-              applySearchFilter();
-            }, 120);
-          });
-        }
-
+      const searchInput = document.getElementById("searchInput");
+      searchInput.addEventListener("input", () => {
+        clearTimeout(searchDebounceTimer);
+        currentSearchTerm = searchInput.value;
+        searchDebounceTimer = setTimeout(applySearchFilter, 90);
+      });
+      currentSearchTerm = searchInput.value;
+      openPrescribing().catch(error => {
+        document.getElementById("medicationStatus").textContent = "Could not open NPress. " + error.message;
       });
 
       window.selectCard = selectCard;
