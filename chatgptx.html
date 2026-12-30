@@ -4467,6 +4467,7 @@ function renderTip(defText, whyText, imageUrl = '', caption = '', defHtml = '', 
 }
 
 function hideDefTip() {
+  conceptPreviewRequest++;
   clearTimeout(defTipHideTimer);
   defTipAnchor = null;
   defTipLocked = false;
@@ -4494,21 +4495,46 @@ document.addEventListener('mousemove', (e) => {
   defTip.style.top = Math.max(10, top) + 'px';
 }, true);
 
+let conceptPreviewRequest = 0;
+function previewConcept(link, topic, x, y, pinned) {
+  const request = ++conceptPreviewRequest;
+  const show = media => {
+    const definition = getDefinition(topic);
+    const why = getWhy(topic);
+    const video = getConceptVideoUrl(topic);
+    if (!definition && !why && !media?.imageUrl && !video) return false;
+    defTipAnchor = link;
+    showDefTip(definition, why, media?.imageUrl || '', media?.caption || '', x, y,
+      getDefinitionHtml(topic), getWhyHtml(topic), conceptImages(media), video);
+    defTipLocked = defTipPinned = pinned;
+    return true;
+  };
+
+  const initialMedia = getConceptMedia(topic);
+  const displayed = show(initialMedia);
+  if (initialMedia && displayed) return;
+  void loadConceptMedia(topic).then(media => {
+    if (request !== conceptPreviewRequest || !link.isConnected || !isUnlocked) return;
+    if (displayed && (!media || defTipAnchor !== link || !tipOpen)) return;
+    if (!pinned && !link.matches(':hover') && !defTip.matches(':hover')) return;
+    if (show(media) || !pinned) return;
+    userInput.value = '"' + topic + '"';
+    userInput.focus();
+    runLiveSearch(userInput.value.trim(), true);
+  });
+}
+
 document.addEventListener('mouseover', (e) => {
   const a = e.target.closest?.('a.conceptLink');
   if (!a || defTipLocked || !matchMedia('(hover: hover)').matches) return;
   if (a.contains(e.relatedTarget)) return;
   clearTimeout(conceptHoverTimer);
   cancelHideDefTip();
-
-  const concept = getConceptFromLink(a);
-  conceptHoverTimer = setTimeout(async () => {
-    const media = await loadConceptMedia(concept);
-    if (!a.isConnected || defTipLocked || !a.matches(':hover')) return;
-    defTipAnchor = a;
-    showDefTip(getDefinition(concept), getWhy(concept), media?.imageUrl || '', media?.caption || '',
-      e.clientX, e.clientY, getDefinitionHtml(concept), getWhyHtml(concept), conceptImages(media), getConceptVideoUrl(concept));
-  }, 250);
+  conceptHoverTimer = setTimeout(() => {
+    if (a.isConnected && !defTipLocked && a.matches(':hover')) {
+      previewConcept(a, getConceptFromLink(a), e.clientX, e.clientY, false);
+    }
+  }, 150);
 }, true);
 
 // Use capture so tables/cells don’t swallow hover
@@ -5785,7 +5811,7 @@ document.addEventListener('touchend', (e) => {
 
 document.addEventListener('touchcancel', cancelConceptLongPress, { capture: true, passive: true });
 
-document.addEventListener('click', async (e) => {
+document.addEventListener('click', (e) => {
   const a = e.target.closest('a.conceptLink');
   if (!a) return;
 
@@ -5803,22 +5829,8 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  const def = getDefinition(topic) || '';
-  const why = getWhy(topic) || '';
   clearTimeout(conceptHoverTimer);
-  const media = await loadConceptMedia(topic);
-  if (!a.isConnected || !isUnlocked) return;
-  if (def || why || media?.imageUrl || getConceptVideoUrl(topic)) {
-    clearTimeout(conceptHoverTimer);
-    cancelHideDefTip();
-    showDefTip(def, why, media?.imageUrl || '', media?.caption || '', e.clientX, e.clientY, getDefinitionHtml(topic), getWhyHtml(topic), conceptImages(media), getConceptVideoUrl(topic));
-    defTipLocked = true;
-    defTipPinned = true;
-    return;
-  }
-  userInput.value = `"${topic}"`;
-  userInput.focus();
-  runLiveSearch(userInput.value.trim(), true);
+  previewConcept(a, topic, e.clientX, e.clientY, true);
 }, true);
 
 function setTableCellsEditable(root, editable) {

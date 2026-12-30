@@ -599,9 +599,9 @@ export async function searchReferencedXgptConcepts(rawQuery) {
       labelWords, words, ideas, labelTokenText: labelTokens.join(' '), searchTokenText: searchTokens.join(' ')
     };
   });
+  const groups = commaGroups || [{ query: terms.join(' '), terms }];
   const results = concepts.map(concept => {
     const matchingIdeas = new Map();
-    const groups = commaGroups || [{ query: terms.join(' '), terms }];
     const matchedScores = groups.map(group => {
       const scores = [scoreReferencedConceptGroup(concept, group)];
       concept.ideas.forEach(idea => {
@@ -635,21 +635,39 @@ export async function renderReferencedXgptConceptResults(container, concepts, te
     const count = document.createElement('span'); count.className = 'cep-concept-search-count';
     count.textContent = String(concept.count); count.title = `${concept.count} Xgpt note${concept.count === 1 ? '' : 's'}`;
     heading.append(pill, count); card.appendChild(heading);
-    const appendSection = (labelText, value) => {
+    const appendSection = (labelText, value, parent = card) => {
       if (!value) return;
       const section = document.createElement('section'); section.className = 'cep-concept-search-section';
       const label = document.createElement('strong'); label.textContent = labelText;
       const body = document.createElement('div'); addHighlightedText(body, value, terms);
-      section.append(label, body); card.appendChild(section);
+      section.append(label, body); parent.appendChild(section);
     };
     appendSection('Definition', concept.definition);
     appendSection('Why it matters', concept.why);
-    (concept.matchingIdeas || []).forEach(idea => {
-      appendSection('Idea', idea.text);
-      const link = document.createElement('a'); link.textContent = 'Open idea';
-      link.href = 'chatgptx.html#' + new URLSearchParams({ cepId: idea.id, cepSearch: terms.join(' ') });
-      card.appendChild(link);
-    });
+    const ideas = concept.matchingIdeas || [];
+    const ideaList = document.createElement('div');
+    card.appendChild(ideaList);
+    let shown = 0;
+    const more = document.createElement('button');
+    more.type = 'button';
+    const showIdeas = () => {
+      const next = Math.min(shown + 3, ideas.length);
+      for (const idea of ideas.slice(shown, next)) {
+        appendSection('Idea', idea.text, ideaList);
+        const link = document.createElement('a'); link.textContent = 'Open idea';
+        link.href = 'chatgptx.html#' + new URLSearchParams({ cepId: idea.id, cepSearch: terms.join(' ') });
+        ideaList.appendChild(link);
+      }
+      shown = next;
+      if (shown < ideas.length) {
+        more.textContent = 'Show more ideas (' + (ideas.length - shown) + ' remaining)';
+        ideaList.appendChild(more);
+      } else {
+        more.remove();
+      }
+    };
+    more.addEventListener('click', showIdeas);
+    showIdeas();
     const photos = createXgptPhotoStrip(concept, { height: 240, className: 'cep-concept-search-image', alt: concept.caption || concept.label, zoom: true });
     if (photos) card.appendChild(photos);
     if(!getXgptConceptImages(concept).some(image=>image.caption))appendSection('Image note', concept.caption);
