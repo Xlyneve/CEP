@@ -1,53 +1,286 @@
 (() => {
-  const topics = [
-    [2, 'Category definitions', 'guide safety'],
-    [3, 'Multiple risks and drug interactions', 'medications'],
-    [4, 'Age, pregnancy, parity, postpartum, breastfeeding', 'postnatal lactation'],
-    [5, 'Smoking, obesity, abortion, pelvic surgery, transplant', 'BMI weight bariatric vaping ectopic'],
-    [6, 'Hypertension, cardiovascular disease, stroke', 'BP blood pressure CVD TIA heart ischaemic ischemic'],
-    [7, 'VTE, thrombophilia, heart disease', 'DVT PE clot pulmonary embolism thrombosis venous thromboembolism cardiomyopathy valve'],
-    [8, 'Migraine, headaches, epilepsy, mood, arrhythmias', 'aura anxiety depression MS multiple sclerosis IIH'],
-    [9, 'Bleeding, endometriosis, breast and cervical conditions', 'cancer CIN dysmenorrhoea ovarian tumours'],
-    [10, 'Fibroids, pelvic infection, STI, ovarian and endometrial cancer', 'PID STD uterus uterine'],
-    [11, 'HIV, tuberculosis, diabetes', 'TB DM'],
-    [12, 'Thyroid, kidney, gallbladder, hepatitis', 'CKD renal cholestasis'],
-    [13, 'Liver, bowel, blood and autoimmune conditions', 'IBD Crohn colitis cirrhosis sickle cell anaemia anemia lupus SLE rheumatoid arthritis thalassaemia']
+  const methods = [
+    'Copper IUD', 'Levonorgestrel IUD', 'Implant', 'DMPA injection',
+    'Progestogen-only pill (POP)', 'Combined pill, patch or ring (CHC)'
   ];
+  const meanings = [
+    '', 'No restriction for this factor.', 'Benefits generally outweigh risks.',
+    'Risks usually outweigh benefits. Seek expert clinical judgement or specialist advice.',
+    'Unacceptable health risk. Do not use this method.'
+  ];
+
+  // UKMEC 2025, pages 4–13. Each row follows the six method columns above.
+  // A second string gives continuation ratings when they differ from initiation.
+  const groups = [
+    [4, 'Pregnancy and childbirth', [
+      ['Pregnant or pregnancy possible'],
+      ['Under 3 weeks postpartum, with other VTE risks', '111314'],
+      ['Under 3 weeks postpartum, without other VTE risks', '111213'],
+      ['3 to under 6 weeks postpartum, with other VTE risks', '111313'],
+      ['3 to under 6 weeks postpartum, without other VTE risks', '111112'],
+      ['Postpartum IUD timing, over 48 hours to under 4 weeks', '331111'],
+      ['Postpartum sepsis', '441111'],
+      ['Breastfeeding, under 6 weeks postpartum', '111214'],
+      ['Primarily breastfeeding, 6 weeks to under 6 months postpartum', '111112'],
+      ['Second trimester abortion', '221111'],
+      ['Post-abortion sepsis', '441111']
+    ]],
+    [5, 'Smoking and weight', [
+      ['Currently smoking, under 15 cigarettes per day', age => age < 35 ? '111112' : '111113'],
+      ['Currently smoking, 15 or more cigarettes per day', age => age < 35 ? '111112' : '111114'],
+      ['Age 35 or older, quit smoking under a year ago', '111113'],
+      ['Age 35 or older, quit smoking at least a year ago', '111112'],
+      ['Vaping or e-cigarettes'],
+      ['BMI 30 to under 35', '111112'],
+      ['BMI 35 or higher', '111213'],
+      ['Complicated organ transplant', '332223', '222223'],
+      ['Uncomplicated organ transplant', '222222']
+    ]],
+    [6, 'Blood pressure and cardiovascular risk', [
+      ['Controlled hypertension', '111213'],
+      ['Stage 1 hypertension (clinic 140–159/90–99 or home 135–149/85–94)', '111213'],
+      ['Stage 2 or 3 hypertension (clinic ≥160/100 or home ≥150/95)', '111214'],
+      ['Hypertension with vascular disease', '122324'],
+      ['Previous high blood pressure during pregnancy', '111112'],
+      ['Dyslipidaemia', '122222'],
+      ['Multiple cardiovascular risks (e.g. smoking, diabetes, hypertension, obesity or dyslipidaemia)', '122323'],
+      ['Ischaemic heart disease', '122324', '133334'],
+      ['Stroke or TIA', '122324', '123334']
+    ]],
+    [7, 'Blood clots and heart conditions', [
+      ['Previous VTE or current VTE on anticoagulants', '122324'],
+      ['Known thrombogenic mutation', '122324'],
+      ['First-degree relative with VTE', '111213'],
+      ['Immobility', '111213'],
+      ['Major surgery', '112324', '112224'],
+      ['Multiple VTE risks (e.g. previous VTE, high BMI, cancer, recent surgery or immobility)', '111314'],
+      ['Superficial venous thrombosis', '111212'],
+      ['Uncomplicated valvular or congenital heart disease', '111112'],
+      ['Complicated valvular or congenital heart disease', '221114'],
+      ['Cardiomyopathy with impaired cardiac function', '222224'],
+      ['Cardiomyopathy with normal cardiac function', '111112'],
+      ['Atrial fibrillation', '122224'],
+      ['Long QT syndrome', '331212', '111212']
+    ]],
+    [8, 'Headaches and neurological conditions', [
+      ['Non-migraine headaches', '111111', '111112'],
+      ['Migraine without aura', '122212', '122223'],
+      ['Migraine with aura', '122224'],
+      ['Migraine with aura only in the past, at least 5 years ago', '122223'],
+      ['Idiopathic intracranial hypertension', '111112'],
+      ['Epilepsy', '111111'],
+      ['Multiple sclerosis with prolonged immobility', '111213'],
+      ['Multiple sclerosis without prolonged immobility', '111211']
+    ]],
+    [9, 'Bleeding, gynaecology and breast conditions', [
+      ['Irregular bleeding without heavy bleeding', '112221'],
+      ['Heavy or prolonged bleeding', '212221', '222221'],
+      ['Unexplained bleeding suspicious for serious disease', '443322', '223322'],
+      ['Endometriosis or severe dysmenorrhoea', '211111'],
+      ['Cervical intraepithelial neoplasia', '121212'],
+      ['Cervical cancer awaiting treatment', '442212', '222212'],
+      ['Undiagnosed breast mass or symptoms', '122223', '122222'],
+      ['High-risk breast cancer gene carrier', '122223'],
+      ['Currently receiving breast cancer treatment', '144444'],
+      ['Completed breast cancer treatment', '133333'],
+      ['Gestational trophoblastic disease, decreasing hCG', '331111'],
+      ['Gestational trophoblastic disease, persistently elevated hCG or malignancy', '441111'],
+      ['Cervical cancer after radical trachelectomy', '332212']
+    ]],
+    [10, 'Uterine conditions and infections', [
+      ['Epithelial ovarian cancer', '111212'],
+      ['Endometrial cancer', '441212', '221212'],
+      ['Fibroids or other abnormality distorting the uterine cavity', '331111'],
+      ['Current pelvic inflammatory disease', '441111', '221111'],
+      ['Chlamydia, gonorrhoea or Mycoplasma genitalium with signs or symptoms', '441111', '221111'],
+      ['Chlamydia, gonorrhoea or Mycoplasma genitalium without signs or symptoms', '331111', '221111'],
+      ['Other current STI (excluding HIV and hepatitis) or vaginitis', '221111'],
+      ['HIV, clinically well on treatment', '221111'],
+      ['HIV, clinically unwell and untreated', '331111', '221111'],
+      ['Pelvic tuberculosis', '441111', '331111']
+    ]],
+    [11, 'Diabetes, kidneys and liver', [
+      ['Diabetes without vascular complications', '122222'],
+      ['Diabetes with kidney, eye, nerve or vascular complications', '122223'],
+      ['Nephrotic syndrome or dialysis', '222324'],
+      ['Gallbladder disease, asymptomatic or treated with cholecystectomy', '122222'],
+      ['Symptomatic gallbladder disease, current or medically treated', '122223'],
+      ['Previous cholestasis in pregnancy', '111112'],
+      ['Previous cholestasis on combined oral contraception', '122223'],
+      ['Acute hepatitis or flare', '111113', '111112'],
+      ['Decompensated cirrhosis, hepatocellular adenoma or carcinoma', '133334'],
+      ['Focal nodular hyperplasia', '122222']
+    ]],
+    [13, 'Blood, bowel and autoimmune conditions', [
+      ['Inflammatory bowel disease', '111222'],
+      ['Thalassaemia or iron deficiency anaemia', '211111'],
+      ['Sickle cell disease', '211212'],
+      ['Sickle cell trait'],
+      ['Rheumatoid arthritis or lupus without antiphospholipid antibodies', '122222'],
+      ['Lupus with antiphospholipid antibodies', '122324']
+    ]]
+  ];
+
   const dialog = document.getElementById('ukmec');
-  const search = document.getElementById('ukmecSearch');
-  const pages = document.getElementById('ukmecPage');
+  const form = document.getElementById('ukmecForm');
   const view = document.getElementById('ukmecView');
-  const link = document.getElementById('ukmecLink');
+  const next = document.getElementById('ukmecNext');
+  const back = document.getElementById('ukmecBack');
+  const questions = [
+    ['Which method are you assessing?', methods],
+    ['Starting or continuing this method?', ['Starting', 'Continuing']],
+    ['Age in completed years (after first period)'],
+    ...groups.map(([, title, rows]) => [title, [...rows.map(row => row[0]), 'None of these'], true]),
+    ['Any other conditions or uncertainty?', ['No', 'Yes or unsure']],
+    ['Taking any medication or supplements?', ['No', 'Yes or unsure']]
+  ];
+  let step = 0;
+  let answers = [];
 
-  function showPage() {
-    const page = pages.value;
+  function add(tag, text, parent = view) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    parent.append(element);
+    return element;
+  }
+
+  function showResult() {
+    const [method, continuing, age] = answers;
+    const factors = [];
+    const review = [];
+    const record = (label, page, codes) => {
+      if (!codes) review.push(label);
+      else factors.push({ label, page, score: Number(codes[method]) });
+    };
+    if (age < 40) record('Age', 4, age < 18 ? '221211' : age < 20 ? '221111' : '111111');
+    else record('Age', 4, age > 45 ? '111212' : '111112');
+    if (age > 50 && method === 5) review.push('Age over 50');
+    groups.forEach(([page, , rows], index) => {
+      for (const choice of answers[index + 3]) {
+        const row = rows[choice];
+        if (!row) continue;
+        const [label, start, followUp] = row;
+        const codes = continuing && followUp ? followUp : start;
+        const sourcePage = page === 4 && choice >= 9 ? 5
+          : page === 7 && choice >= 11 ? 8
+          : page === 9 && choice >= 8 && choice <= 9 ? 10
+          : page === 10 && choice >= 7 ? 11
+          : page === 11 && choice >= 2 ? (choice >= 8 ? 13 : 12) : page;
+        record(label, sourcePage, typeof codes === 'function' ? codes(age) : codes);
+      }
+    });
+    const [pregnancy, smoking, pressure, clots, , breast, , diabetes] = answers.slice(3);
+    const hasAny = (choices, indices) => indices.some(index => choices.includes(index));
+    const cvdRisks = [
+      hasAny(smoking, [0, 1]), hasAny(smoking, [5, 6]), hasAny(pressure, [0, 1, 2, 3]),
+      pressure.includes(5), hasAny(diabetes, [0, 1])
+    ];
+    if (cvdRisks.filter(Boolean).length > 1 && !pressure.includes(6)) {
+      record('Multiple cardiovascular risks', 6, '122323');
+    }
+    const vteRisks = [
+      clots.includes(0), clots.includes(1), clots.includes(2), clots.includes(3),
+      clots.includes(4), hasAny(smoking, [5, 6]), hasAny(pregnancy, [1, 2, 3, 4, 5, 6]),
+      hasAny(breast, [5, 8]), hasAny(answers[9], [0, 1, 2, 3])
+    ];
+    if (vteRisks.filter(Boolean).length > 1 && !clots.includes(5)) {
+      record('Multiple VTE risks', 7, '111314');
+    }
+    if (pregnancy.includes(0)) {
+      add('h2', 'Pregnancy needs assessment');
+      add('p', 'UKMEC categories do not apply to pregnancy. Establish pregnancy status before assessing contraception.');
+      return;
+    }
+    if (answers.at(-2)) review.push('Other conditions or uncertain history');
+    if (answers.at(-1)) review.push('Check medication interactions separately');
+    const highest = Math.max(...factors.map(factor => factor.score));
+    add('small', methods[method] + ' · ' + (continuing ? 'Continuing' : 'Starting'));
+    add('h2', review.length ? 'Clinical review needed' : 'UKMEC category ' + highest);
+    if (review.length) {
+      add('p', review.join(' · '));
+      add('strong', 'Highest rated answer: UKMEC ' + highest);
+    }
+    if (!review.length || highest >= 3) add('p', meanings[highest]);
+    for (const factor of factors.sort((a, b) => b.score - a.score)) {
+      const link = add('a', factor.label + ' · Category ' + factor.score, add('p', ''));
+      link.href = 'UKMEC_2025_Summary_Tables.pdf#page=' + factor.page;
+      link.target = '_blank';
+      link.rel = 'noopener';
+    }
+    add('small', 'Based on the answers entered. Consider combined risks and check the full guidance before prescribing.');
+  }
+
+  function render() {
     view.replaceChildren();
-    link.href = 'UKMEC_2025_Summary_Tables.pdf#page=' + (page || 1);
-    if (!page) return;
-    const frame = document.createElement('iframe');
-    frame.title = 'UKMEC 2025, page ' + page;
-    frame.src = link.href + '&view=FitH';
-    view.append(frame);
+    view.scrollTop = 0;
+    back.hidden = step === 0;
+    next.textContent = step === questions.length ? 'Start again' : step === questions.length - 1 ? 'Show result' : 'Next';
+    if (step === questions.length) return showResult();
+    const [title, options, multiple] = questions[step];
+    add('small', 'Question ' + (step + 1) + ' of ' + questions.length);
+    const heading = add('h2', title);
+    heading.id = 'ukmecQuestion';
+    if (!options) {
+      const input = add('input', '');
+      input.type = 'number';
+      input.min = 1;
+      input.max = 120;
+      input.required = true;
+      input.value = answers[step] ?? '';
+      input.setAttribute('aria-labelledby', heading.id);
+      input.focus();
+      return;
+    }
+    if (multiple) add('small', 'Select all that apply.');
+    if (step === 2) add('p', 'Enter the patient’s current age.');
+    if (step === 3) add('p', 'For recent births, select the postpartum interval and any applicable IUD timing or breastfeeding options.');
+    if (step === 5) add('p', 'Use consistently elevated measurements. Choose the higher stage if either systolic or diastolic pressure qualifies.');
+    options.forEach((label, index) => {
+      const choice = add('label', '');
+      const input = add('input', '', choice);
+      input.type = multiple ? 'checkbox' : 'radio';
+      input.name = 'answer';
+      input.value = index;
+      input.checked = multiple ? answers[step]?.includes(index) : answers[step] === index;
+      choice.append(label);
+      if (multiple) input.onchange = () => {
+        if (!input.checked) return;
+        for (const other of view.querySelectorAll('input')) {
+          if (index === options.length - 1 || Number(other.value) === options.length - 1) other.checked = false;
+        }
+        input.checked = true;
+      };
+    });
+    add('p', '').setAttribute('role', 'alert');
   }
 
-  function filter() {
-    const query = search.value.trim().toLowerCase();
-    const matches = topics.filter(([, label, aliases]) =>
-      (label + ' ' + aliases).toLowerCase().includes(query)
-    );
-    pages.replaceChildren(...matches.map(([page, label]) => new Option(page + ' · ' + label, page)));
-    pages.disabled = !matches.length;
-    if (!matches.length) pages.add(new Option('No match. Try another term', ''));
-    if (!query) pages.value = '4';
-    showPage();
-  }
-
-  document.getElementById('ukmecBtn').addEventListener('click', () => {
-    dialog.showModal();
-    filter();
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (step === questions.length) {
+      step = 0;
+      answers = [];
+    } else {
+      const selected = Array.from(view.querySelectorAll('input:checked, input[type=number]'), input => Number(input.value));
+      if (!selected.length) {
+        view.querySelector('[role=alert]').textContent = 'Select an answer to continue.';
+        return;
+      }
+      answers[step] = questions[step][2] ? selected : selected[0];
+      step++;
+    }
+    render();
   });
-  document.getElementById('ukmecClose').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => view.replaceChildren());
-  pages.addEventListener('change', showPage);
-  search.addEventListener('input', filter);
+  back.onclick = () => { step--; render(); };
+  document.getElementById('ukmecBtn').onclick = () => {
+    step = 0;
+    answers = [];
+    document.querySelector('.ohcon-action-toggle[aria-expanded="true"]')?.click();
+    dialog.showModal();
+    render();
+  };
+  document.getElementById('ukmecClose').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    answers = [];
+    view.replaceChildren();
+  });
 })();
