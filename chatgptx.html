@@ -2018,7 +2018,7 @@ let unsubscribeNotes = null;
 let unsubscribeDefs = null;         // defs listener
 let defsCache = {}; // { normalizedKey: { value: "", why: "", valueHtml: "", whyHtml: "", concept: "" } }  (legacy-safe)
 
-let unsubscribeConceptMedia = null;
+const mediaRequests = new Map();
 let conceptMediaCache = {};
 // { normalizedKey: { concept, images, imageUrl, caption, storagePath } }
 
@@ -2028,7 +2028,10 @@ let tagIndexSorted = [];            // [{tag,count}, ...]
 let conceptCountMap = new Map();    // normalizedConcept -> countOfNotesContainingIt
 let notesDerived = new Map();       // noteId -> { cleanedHtml, plainText, textNorm, tags }
 
+let resultsObserver;
 function clearLiveResults() {
+  resultsObserver?.disconnect();
+  resultsObserver = null;
   liveResults.innerHTML = '';
 }
 
@@ -2052,15 +2055,31 @@ function scrollAfterResultsRender() {
   chat.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function renderLiveResults(notes, queryLabel) {
+function renderLiveResults(notes, queryLabel, highlightPattern = null) {
   clearLiveResults();
   renderHeaderLine(`Results for: ${queryLabel}`);
 
   const container = document.createElement('div');
   liveResults.appendChild(container);
 
-  displayNotesInto(container, notes);
-  refreshConceptDefBadges(liveResults);
+  let offset = 0;
+  const showBatch = () => {
+    if (!container.isConnected || (offset && offset >= notes.length)) return;
+    const end = Math.min(offset + 5, notes.length);
+    const batch = document.createElement('div');
+    displayNotesInto(batch, notes.slice(offset, end), highlightPattern);
+    refreshConceptDefBadges(batch);
+    container.appendChild(batch);
+    offset = end;
+    resultsObserver?.disconnect();
+    if (offset < notes.length) {
+      resultsObserver = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) showBatch();
+      }, {root:chat, rootMargin:'240px'});
+      resultsObserver.observe(batch);
+    }
+  };
+  showBatch();
   scrollAfterResultsRender();
 }
 
@@ -2736,7 +2755,6 @@ function updateUIForLockState() {
 
     startNotesListener();
     startDefsListener();
-    startConceptMediaListener();
 
     const q = userInput.value.trim();
     if (q) runLiveSearch(q, true);
@@ -2869,40 +2887,48 @@ document.addEventListener('keydown', (e) => {
 /* =========================
    Cache derivations (your existing)
 ========================= */
-function buildDerivedCachesFromNotes() {
-  notesDerived.clear();
+let indexingNotes = false;
+async function buildDerivedCachesFromNotes() {
+  const snapshot = notesCache;
+  indexingNotes = true;
+  let sliceStarted = performance.now();
+  const previous = notesDerived;
+  notesDerived = new Map();
   conceptCountMap = new Map();
 
   const tagMap = new Map();
 
-  for (const n of notesCache) {
-    const cleanedHtml = stripLegacyTableControls(n.content || '');
-    const plainText = htmlToText(cleanedHtml);
-    const textNorm = normalizeText(plainText);
-
-    const tags = extractTagsFromText(plainText);
-
-    for (const t of tags) tagMap.set(t, (tagMap.get(t) || 0) + 1);
-
-    const conceptsSet = new Set();
-    const re = /\[\[([^\]\[]+?)\]\]/g;
-    let m;
-    while ((m = re.exec(plainText)) !== null) {
-      const concept = (m[1] || '').trim();
-      if (!concept) continue;
-      conceptsSet.add(normalizeText(concept));
+  for (const [index, n] of snapshot.entries()) {
+    if (index && index % 32 === 0 && performance.now() - sliceStarted >= 8) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (snapshot !== notesCache) return false;
+      sliceStarted = performance.now();
     }
-
-    for (const c of conceptsSet) {
-      conceptCountMap.set(c, (conceptCountMap.get(c) || 0) + 1);
+    let derived = previous.get(n.id);
+    if (!derived || derived.content !== n.content) {
+      const cleanedHtml = stripLegacyTableControls(n.content || '');
+      const plainText = htmlToText(cleanedHtml);
+      const tags = extractTagsFromText(plainText);
+      const concepts = new Set();
+      for (const match of plainText.matchAll(/\[\[([^\]\[]+?)\]\]/g)) {
+        const concept = normalizeText(match[1]);
+        if (concept) concepts.add(concept);
+      }
+      derived = {content:n.content, cleanedHtml, plainText, textNorm:normalizeText(plainText), tags, concepts};
     }
-
-    notesDerived.set(n.id, { cleanedHtml, plainText, textNorm, tags });
+    derived.index = index;
+    notesDerived.set(n.id, derived);
+    for (const tag of derived.tags) tagMap.set(tag, (tagMap.get(tag) || 0) + 1);
+    for (const concept of derived.concepts) {
+      conceptCountMap.set(concept, (conceptCountMap.get(concept) || 0) + 1);
+    }
   }
 
   tagIndexSorted = [...tagMap.entries()]
     .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
     .map(([tag, count]) => ({ tag, count }));
+  indexingNotes = false;
+  return true;
 }
 
 function deLinkifyConceptAnchors(html) {
@@ -2989,7 +3015,7 @@ function startNotesListener() {
 
   const unsubscribe = db.collection('notes')
     .onSnapshot({ includeMetadataChanges: true }, snap => {
-      const notesChanged = snap.docChanges().length > 0 || (showingDiskNotes && !snap.metadata.fromCache);
+      let notesChanged = snap.docChanges().length > 0 || (showingDiskNotes && !snap.metadata.fromCache);
       if (snap.metadata.fromCache && !notesChanged) return;
       const firstServerSnapshot = !snap.metadata.fromCache && notesLoadState !== 'ready';
       if (!notesChanged && !firstServerSnapshot) return;
@@ -2997,19 +3023,33 @@ function startNotesListener() {
         notesLoadState = 'ready';
         clearTimeout(notesLoadTimer);
       }
+      let indexReady;
       if (notesChanged) {
         // Replace provisional disk results even if the first server snapshot is empty.
         showingDiskNotes = false;
-        notesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        notesCache.sort((a, b) => noteCreatedAtMs(b) - noteCreatedAtMs(a));
-        buildDerivedCachesFromNotes();
+        const next = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        next.sort((a, b) => noteCreatedAtMs(b) - noteCreatedAtMs(a));
+        notesChanged = next.length !== notesCache.length || next.some((note, i) =>
+          note.id !== notesCache[i].id || note.content !== notesCache[i].content ||
+          noteCreatedAtMs(note) !== noteCreatedAtMs(notesCache[i]) || note.pinned !== notesCache[i].pinned);
+        if (notesChanged) {
+          notesCache = next;
+          indexReady = buildDerivedCachesFromNotes();
+        }
       }
 
       if (cacheKey && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
         const records = notesCache.map(({id, content, createdAt, pinned}) => ({id, content, createdAt, pinned}));
         void writePersistentSearchCache(cacheKey, records);
       }
-      updateResults(notesChanged);
+      if (indexReady) {
+        void indexReady.then(complete => {
+          if (complete && unsubscribeNotes === unsubscribe) updateResults(true);
+        });
+      } else if (!indexingNotes && firstServerSnapshot && (!externalSearchHandled ||
+          (userInput.value.trim() && !liveResults.querySelector('.chatBubble[data-home-pin-id]')))) {
+        updateResults(notesChanged);
+      }
     }, err => {
       clearTimeout(notesLoadTimer);
       notesLoadState = 'failed';
@@ -3029,8 +3069,9 @@ function startNotesListener() {
           !Array.isArray(records) || !records.length) return;
       showingDiskNotes = true;
       notesCache = records;
-      buildDerivedCachesFromNotes();
-      updateResults(true);
+      void buildDerivedCachesFromNotes().then(complete => {
+        if (complete && unsubscribeNotes === unsubscribe) updateResults(true);
+      });
     });
   }
 
@@ -3049,6 +3090,7 @@ function stopNotesListener() {
   clearTimeout(liveTimer);
   clearTimeout(notesLoadTimer);
   notesCache = [];
+  indexingNotes = false;
   notesDerived.clear();
   conceptCountMap.clear();
   tagIndexSorted = [];
@@ -3102,44 +3144,8 @@ function stopDefsListener() {
   window.CEPSharedDefinitions.update([]);
 }
 
-function startConceptMediaListener() {
-  if (!isUnlocked) return;
-  if (unsubscribeConceptMedia) unsubscribeConceptMedia();
-
-  ensureSignedIn().then(() => {
-    if (!isUnlocked) return;
-
-    unsubscribeConceptMedia = db.collection('concept_media')
-      .onSnapshot((snap) => {
-        const next = {};
-
-        snap.forEach(doc => {
-          const d = doc.data() || {};
-          next[doc.id] = {
-            concept: typeof d.concept === 'string' ? d.concept : '',
-            imageUrl: typeof d.imageUrl === 'string' ? d.imageUrl : '',
-            caption: typeof d.caption === 'string' ? d.caption : '',
-            storagePath: typeof d.storagePath === 'string' ? d.storagePath : '',
-            images: conceptImages(d)
-          };
-        });
-		
-		console.log('concept media loaded', next);
-
-        conceptMediaCache = next;
-        window.CEPSharedDefinitions.updateMedia(Object.entries(next).map(([id,data]) => ({id,...data})));
-        refreshConceptMediaBadges(liveResults);
-      }, (err) => {
-        console.error('Concept media listener error:', err);
-      });
-  });
-}
-
 function stopConceptMediaListener() {
-  if (unsubscribeConceptMedia) {
-    unsubscribeConceptMedia();
-    unsubscribeConceptMedia = null;
-  }
+  mediaRequests.clear();
   conceptMediaCache = {};
   window.CEPSharedDefinitions.updateMedia([]);
 }
@@ -3416,6 +3422,11 @@ function linkify(html) {
   const div = document.createElement('div');
   div.innerHTML = html;
 
+  linkifyNodes(div);
+  return div.innerHTML;
+}
+
+function linkifyNodes(div) {
   const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT, null);
   const urlRegex = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
@@ -3453,7 +3464,6 @@ function linkify(html) {
     node.parentNode.replaceChild(frag, node);
   });
 
-  return div.innerHTML;
 }
 
 /* =========================
@@ -3739,142 +3749,79 @@ function parseFindQuery(raw) {
   return { raw: s, terms };
 }
 
-function scoreDoc(plainText, textNorm, terms) {
-  let score = 0;
-
-  for (const term of terms) {
-    if (!term?.norm) continue;
-
-    if (term.type === 'tag') continue;
-
-    if (term.type === 'phrase') {
-      const esc = term.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const phraseRx = new RegExp(esc, 'i');
-
-      if (textNorm.startsWith(term.norm)) score += 14;
-      if (phraseRx.test(plainText)) score += 12;
-      else if (textNorm.includes(term.norm)) score += 5;
-
-      continue;
-    }
-
-    const esc = term.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const wholeWord = new RegExp(`\\b${esc}\\b`, 'i');
-    const prefixWord = new RegExp(`\\b${esc}[a-zA-Z0-9_-]*`, 'i');
-
-    if (textNorm.startsWith(term.norm)) score += 10;
-    if (wholeWord.test(plainText)) score += 8;
-    else if (prefixWord.test(plainText)) score += 5;
-    else if (textNorm.includes(term.norm)) score += 2;
-  }
-
-  return score;
+function compileSearchTerms(terms) {
+  return terms.map(term => {
+    if (term.type === 'tag') return term;
+    const text = term.type === 'phrase' ? term.raw : term.norm;
+    const escaped = escapeRegExp(text);
+    if (term.type === 'phrase') return {...term, escaped, match:new RegExp(escaped, 'i')};
+    return {...term, escaped, match:new RegExp('\\b' + escaped, 'i'), whole:new RegExp('\\b' + escaped + '\\b', 'i')};
+  });
 }
 
-function highlightHTML(html, terms) {
-  if (!terms?.length) return html;
+const quietSearchWords = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'but', 'by', 'for', 'from', 'in', 'is', 'it', 'of', 'on', 'or', 'the', 'to', 'was', 'were', 'with']);
+function searchHighlightPattern(terms) {
+  const patterns = terms.filter(term => term.type === 'phrase' || (term.type === 'word' && !quietSearchWords.has(term.norm)))
+    .map(term => term.type === 'phrase' ? term.escaped : term.escaped + '[a-zA-Z0-9_-]*');
+  patterns.sort((a, b) => b.length - a.length);
+  return patterns.length ? new RegExp('(' + patterns.join('|') + ')', 'gi') : null;
+}
 
-  const container = document.createElement('div');
-  container.innerHTML = html;
-
+function highlightMatches(container, regex) {
+  if (!regex) return;
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
-
-  const patterns = [];
-  const quietSearchWords = new Set(['a', 'an', 'and', 'are', 'as', 'at', 'be', 'but', 'by', 'for', 'from', 'in', 'is', 'it', 'of', 'on', 'or', 'the', 'to', 'was', 'were', 'with']);
-
-  for (const term of terms) {
-    if (!term?.norm) continue;
-    if (term.type === 'tag') continue;
-
-    if (term.type === 'phrase') {
-      patterns.push(term.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    } else {
-      if (quietSearchWords.has(term.norm)) continue;
-      patterns.push(`${term.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[a-zA-Z0-9_-]*`);
-    }
-  }
-
-  if (!patterns.length) return html;
-
-  patterns.sort((a, b) => b.length - a.length);
-  const regex = new RegExp(`(${patterns.join('|')})`, 'gi');
 
   nodes.forEach(node => {
     const parent = node.parentElement;
     if (parent && parent.closest('a.conceptLink')) return;
 
     const text = node.nodeValue || '';
+    regex.lastIndex = 0;
     if (!regex.test(text)) return;
     regex.lastIndex = 0;
-
-    const span = document.createElement('span');
-    span.innerHTML = text.replace(regex, `<mark class="underlineMatch">$1</mark>`);
-    node.parentNode.replaceChild(span, node);
+    const fragment = document.createDocumentFragment();
+    let offset = 0;
+    for (const match of text.matchAll(regex)) {
+      fragment.append(text.slice(offset, match.index));
+      const mark = document.createElement('mark');
+      mark.className = 'underlineMatch';
+      mark.textContent = match[0];
+      fragment.appendChild(mark);
+      offset = match.index + match[0].length;
+    }
+    fragment.append(text.slice(offset));
+    node.replaceWith(fragment);
   });
-
-  return container.innerHTML;
 }
 
 /* =========================
    Cache-based query (SYNC + stable)
 ========================= */
 function queryNotesSync(rawQuery) {
-  if (!isUnlocked) return [];
-
-  const { terms } = parseFindQuery(rawQuery);
-  if (!terms.length) return notesCache.slice(0, 30);
-
+  const terms = compileSearchTerms(parseFindQuery(rawQuery).terms);
+  if (!terms.length) return {notes:notesCache.slice(0, 30), pattern:null};
   const results = [];
-
   for (const data of notesCache) {
     const derived = notesDerived.get(data.id);
     if (!derived) continue;
-    const { cleanedHtml, plainText, textNorm, tags } = derived;
-
-    const ok = terms.every(term => {
-      if (!term?.norm) return true;
-
-     if (term.type === 'tag') {
-  return tags.some(tag =>
-    tag === term.norm ||
-    tag.startsWith(term.norm) ||
-    term.norm.startsWith(tag)
-  );
-}
-
-      if (term.type === 'phrase') {
-        const esc = term.raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const phraseRx = new RegExp(esc, 'i');
-        return phraseRx.test(plainText);
+    const {cleanedHtml, plainText, textNorm, tags} = derived;
+    let score = 0;
+    const matches = terms.every(term => {
+      if (term.type === 'tag') {
+        return tags.some(tag => tag.startsWith(term.norm) || term.norm.startsWith(tag));
       }
-
-      const esc = term.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const prefixWord = new RegExp(`\\b${esc}[a-zA-Z0-9_-]*`, 'i');
-      return prefixWord.test(plainText);
+      if (!term.match.test(plainText)) return false;
+      const starts = textNorm.startsWith(term.norm);
+      if (term.type === 'phrase') score += (starts ? 14 : 0) + 12;
+      else score += (starts ? 10 : 0) + (term.whole.test(plainText) ? 8 : 5);
+      return true;
     });
-
-    if (!ok) continue;
-
-    results.push({
-      id: data.id,
-      createdAt: data.createdAt,
-      content: cleanedHtml,
-      score: scoreDoc(plainText, textNorm, terms)
-    });
+    if (matches) results.push({id:data.id, createdAt:data.createdAt, content:cleanedHtml, score});
   }
-
-  results.sort((a, b) => {
-    const s = b.score - a.score;
-    if (s !== 0) return s;
-    return noteCreatedAtMs(b) - noteCreatedAtMs(a);
-  });
-
-  return results.slice(0, 30).map(result => ({
-    ...result,
-    content: highlightHTML(conceptLinkifyHTML(result.content), terms)
-  }));
+  results.sort((a, b) => b.score - a.score || noteCreatedAtMs(b) - noteCreatedAtMs(a));
+  return {notes:results.slice(0, 30), pattern:searchHighlightPattern(terms)};
 }
 
 /* =========================
@@ -3966,6 +3913,32 @@ function defKeyForConcept(concept) {
 
 function mediaKeyForConcept(concept) {
   return normalizeText(concept || '');
+}
+
+function loadConceptMedia(concept) {
+  const canonical = window.CEPSharedDefinitions?.find(concept)?.concept || concept;
+  const key = mediaKeyForConcept(canonical);
+  if (!key || key.includes('/') || !isUnlocked) return Promise.resolve(null);
+  if (Object.hasOwn(conceptMediaCache, key)) return Promise.resolve(conceptMediaCache[key]);
+  if (mediaRequests.has(key)) return mediaRequests.get(key);
+  const request = db.collection('concept_media').doc(key).get().then(snapshot => {
+    if (mediaRequests.get(key) !== request || !isUnlocked) return null;
+    const data = snapshot.exists ? snapshot.data() : null;
+    if (!Object.hasOwn(conceptMediaCache, key)) {
+      conceptMediaCache[key] = data ? {...data, images:conceptImages(data)} : null;
+      window.CEPSharedDefinitions.updateMedia(Object.entries(conceptMediaCache)
+        .filter(([,media]) => media).map(([id,media]) => ({id,...media})));
+      refreshConceptMediaBadges(liveResults);
+    }
+    return conceptMediaCache[key];
+  }).catch(error => {
+    console.warn('Concept photo unavailable:', error.code || error.name);
+    return null;
+  }).finally(() => {
+    if (mediaRequests.get(key) === request) mediaRequests.delete(key);
+  });
+  mediaRequests.set(key, request);
+  return request;
 }
 
 function getConceptMedia(concept) {
@@ -4529,18 +4502,12 @@ document.addEventListener('mouseover', (e) => {
   cancelHideDefTip();
 
   const concept = getConceptFromLink(a);
-  const def = (a.getAttribute('data-def') || '').trim();
-  const why = (a.getAttribute('data-why') || '').trim();
-  const defHtml = getDefinitionHtml(concept);
-  const whyHtml = getWhyHtml(concept);
-  const imageUrl = (a.getAttribute('data-kb-image') || '').trim();
-  const caption = (a.getAttribute('data-kb-caption') || '').trim();
-
-  if (!def && !why && !imageUrl && !getConceptVideoUrl(concept)) return;
-  conceptHoverTimer = setTimeout(() => {
-    if (!a.isConnected || defTipLocked) return;
+  conceptHoverTimer = setTimeout(async () => {
+    const media = await loadConceptMedia(concept);
+    if (!a.isConnected || defTipLocked || !a.matches(':hover')) return;
     defTipAnchor = a;
-  showDefTip(def, why, imageUrl, caption, e.clientX, e.clientY, defHtml, whyHtml, conceptImages(getConceptMedia(concept)), getConceptVideoUrl(concept));
+    showDefTip(getDefinition(concept), getWhy(concept), media?.imageUrl || '', media?.caption || '',
+      e.clientX, e.clientY, getDefinitionHtml(concept), getWhyHtml(concept), conceptImages(media), getConceptVideoUrl(concept));
   }, 250);
 }, true);
 
@@ -4629,7 +4596,15 @@ function openDefPanel(concept, clientX, clientY) {
   clearPendingKbImage();
 
   kbPreviewImages=[];
+  const session = conceptMediaPanelSession;
   const existingMedia = getConceptMedia(currentDefConcept);
+  if (!existingMedia) {
+    void loadConceptMedia(currentDefConcept).then(media => {
+      if (media && session === conceptMediaPanelSession && !pendingKbImages.length) {
+        setKbPreview(conceptImages(media), media.caption || '');
+      }
+    });
+  }
   setKbPreview(conceptImages(existingMedia), existingMedia?.caption || '');
 
   if (!defPanel) return;
@@ -5010,6 +4985,11 @@ function conceptLinkifyHTML(html) {
   if (!html) return html;
   const wrap = document.createElement('div');
   wrap.innerHTML = html;
+  linkifyConceptNodes(wrap);
+  return wrap.innerHTML;
+}
+
+function linkifyConceptNodes(wrap) {
   CEPConceptMarkup.linkify(wrap, (concept, content) => {
       const normalized = normalizeText(concept);
       const count = conceptCountMap.get(normalized) || 0;
@@ -5050,7 +5030,6 @@ function conceptLinkifyHTML(html) {
 
       return a;
   });
-  return wrap.innerHTML;
 }
 
 /* =========================
@@ -5290,7 +5269,7 @@ function printNoteBubble(bubble, includeDefinitions = false) {
 // All themes use the first authored line as a plain, readable note title.
 import { decorateXgptNoteTitle } from './xgpt-note-title.js?v=1';
 
-function displayNotesInto(targetEl, notes) {
+function displayNotesInto(targetEl, notes, highlightPattern = null) {
   if (!notes.length) {
     const msg = document.createElement('div');
     msg.className = 'message bot';
@@ -5309,8 +5288,12 @@ function displayNotesInto(targetEl, notes) {
     const bubble = document.createElement('div');
     bubble.className = 'chatBubble';
     bubble.dataset.homePinId = note.id;
-    bubble.dataset.cepThemeColorIndex = String(Math.max(0, notesCache.findIndex(saved => saved.id === note.id)));
-    CEPSecurity.setHTML(bubble, conceptLinkifyHTML(linkify(stripLegacyTableControls(note.content || ''))));
+    bubble.dataset.cepThemeColorIndex = String(notesDerived.get(note.id)?.index ?? 0);
+    const html = notesDerived.get(note.id)?.cleanedHtml ?? stripLegacyTableControls(note.content || '');
+    CEPSecurity.setHTML(bubble, html);
+    if (/(?:https?:\/\/|www\.)/i.test(html)) linkifyNodes(bubble);
+    if (html.includes('[[') || bubble.textContent.includes('[[')) linkifyConceptNodes(bubble);
+    highlightMatches(bubble, highlightPattern);
     decorateXgptNoteTitle(bubble);
     if (bubble.querySelector('mark.underlineMatch')) bubble.classList.add('search-result-bubble');
     decorateNoteVideoLinks(bubble);
@@ -5353,7 +5336,10 @@ function displayNotesInto(targetEl, notes) {
 
     printBtn.onclick = async () => {
       const mode = await chooseNotePrintMode();
-      if (mode) printNoteBubble(bubble, mode === 'definitions');
+      if (mode === 'definitions') {
+        await Promise.all([...bubble.querySelectorAll('a.conceptLink')].map(link => loadConceptMedia(getConceptFromLink(link))));
+      }
+      if (mode && bubble.isConnected) printNoteBubble(bubble, mode === 'definitions');
     };
 
     editBtn.onclick = () => {
@@ -5474,7 +5460,7 @@ arrowBtn.addEventListener('mousedown', (e) => {
 
       div.append(editable, actions);
 
-      const tags = extractTagsFromHtml(stripLegacyTableControls(note.content || ''));
+      const tags = notesDerived.get(note.id)?.tags ?? extractTagsFromHtml(note.content || '');
       if (tags.length) {
         const row = document.createElement('div');
         row.className = 'tagRow';
@@ -5799,7 +5785,7 @@ document.addEventListener('touchend', (e) => {
 
 document.addEventListener('touchcancel', cancelConceptLongPress, { capture: true, passive: true });
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const a = e.target.closest('a.conceptLink');
   if (!a) return;
 
@@ -5819,7 +5805,9 @@ document.addEventListener('click', (e) => {
 
   const def = getDefinition(topic) || '';
   const why = getWhy(topic) || '';
-  const media = getConceptMedia(topic);
+  clearTimeout(conceptHoverTimer);
+  const media = await loadConceptMedia(topic);
+  if (!a.isConnected || !isUnlocked) return;
   if (def || why || media?.imageUrl || getConceptVideoUrl(topic)) {
     clearTimeout(conceptHoverTimer);
     cancelHideDefTip();
@@ -5869,8 +5857,8 @@ function runLiveSearch(q, immediate = false) {
     lastLiveQuery = q;
 
     try {
-      const notes = queryNotesSync('/find ' + q);
-      if (!notes.length && notesLoadState !== 'ready') {
+      const {notes, pattern} = queryNotesSync('/find ' + q);
+      if (!notes.length && (indexingNotes || notesLoadState !== 'ready')) {
         if (notesLoadState === 'failed') {
           showFatal('Could not load notes. Reload to try again.');
         } else {
@@ -5882,7 +5870,8 @@ function runLiveSearch(q, immediate = false) {
         }
         return;
       }
-      renderLiveResults(notes, q);
+      renderLiveResults(notes, q, pattern);
+      if (indexingNotes) renderHeaderLine('Searching more notes...');
     } catch (e) {
       console.error(e);
       showFatal('Search/render error: ' + (e?.message || e));
@@ -5891,7 +5880,7 @@ function runLiveSearch(q, immediate = false) {
 
   clearTimeout(liveTimer);
   if (immediate) return doIt();
-  liveTimer = setTimeout(doIt, 220);
+  liveTimer = setTimeout(doIt, 110);
 }
 
 userInput.addEventListener('input', () => {
