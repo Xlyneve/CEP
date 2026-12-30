@@ -37,7 +37,8 @@
       ['BMI 35 or higher', '111213'],
       ['Complicated organ transplant', '332223', '222223'],
       ['Uncomplicated organ transplant', '222222'],
-      ['Previous bariatric surgery, BMI under 30', '111111']
+      ['Previous bariatric surgery, BMI under 30', '111111'],
+      ['BMI under 30', '111111']
     ]],
     [6, 'Blood pressure and cardiovascular risk', [
       ['Controlled hypertension', '111213'],
@@ -255,7 +256,7 @@
         factors.filter(factor => factor.score === 2).length > 1) {
       review.push('Review combined risks and whether they relate to the same outcome');
     }
-    if (smoking.filter(index => index < 4).length > 1 || (smoking.includes(5) && smoking.includes(6))) {
+    if (smoking.filter(index => index < 4).length > 1 || (smoking.includes(9) && hasAny(smoking, [5, 6]))) {
       review.push('Check conflicting smoking or BMI answers');
     }
     if (answers[periodStep - 2]) review.push('Other conditions or uncertain history');
@@ -278,6 +279,53 @@
       link.rel = 'noopener';
     }
     add('small', 'Based on the answers entered. Consider combined risks and check the full guidance before prescribing.');
+  }
+
+  function showBmiCalculator() {
+    const panel = add('details', '');
+    panel.id = 'ukmecBmi';
+    add('summary', 'Calculate BMI from height and weight', panel);
+    const fields = add('div', '', panel);
+    const measurement = (label, unit) => {
+      const field = add('label', label + ' (' + unit + ')', fields);
+      const input = add('input', '', field);
+      input.type = 'number';
+      input.step = 'any';
+      input.inputMode = 'decimal';
+      input.min = 0;
+      return input;
+    };
+    const height = measurement('Height', 'cm');
+    const weight = measurement('Weight', 'kg');
+    const result = add('p', '', panel);
+    result.setAttribute('aria-live', 'polite');
+    const apply = add('button', 'Use this BMI', panel);
+    apply.type = 'button';
+    apply.disabled = true;
+    let range;
+    const calculate = () => {
+      const cm = height.valueAsNumber;
+      const kg = weight.valueAsNumber;
+      const bmi = kg / (cm / 100) ** 2;
+      apply.disabled = !(cm > 0 && kg > 0 && Number.isFinite(bmi));
+      if (apply.disabled) {
+        result.textContent = 'Enter a positive height and weight.';
+        return;
+      }
+      range = bmi < 30 ? 10 : bmi < 35 ? 5 : 6;
+      const label = groups[1][2][range][0];
+      const rounded = bmi.toFixed(2);
+      const display = Number(rounded) >= 30 && bmi < 30 ? '<30'
+        : Number(rounded) >= 35 && bmi < 35 ? '<35' : rounded;
+      result.textContent = 'BMI ' + display + ' kg/m² · ' + label;
+    };
+    height.oninput = weight.oninput = calculate;
+    apply.onclick = () => {
+      const choice = view.querySelector('input[value="' + range + '"]');
+      choice.checked = true;
+      choice.onchange();
+      choice.focus();
+    };
   }
 
   function render() {
@@ -318,6 +366,7 @@
     if (order[step] === 6) add('p', 'Consider all VTE risks, including recent trauma, cancer, pregnancy, high BMI and inflammatory conditions.');
     if (order[step] === 5) add('p', 'Use consistently elevated measurements. Choose the higher stage if either systolic or diastolic pressure qualifies.');
     options.forEach((label, index) => {
+      if (order[step] === 4 && index === 5) showBmiCalculator();
       if (order[step] === 4 && answers[2] < 35 && [2, 3].includes(index)) return;
       const choice = add('label', '');
       const input = add('input', '', choice);
@@ -329,6 +378,9 @@
       if (multiple) input.onchange = () => {
         if (!input.checked) return;
         for (const other of view.querySelectorAll('input')) {
+          if (order[step] === 4 && [5, 6, 10].includes(index) && [5, 6, 10].includes(Number(other.value))) {
+            other.checked = false;
+          }
           if (index === options.length - 1 || Number(other.value) === options.length - 1) other.checked = false;
         }
         input.checked = true;
@@ -343,7 +395,7 @@
       step = 0;
       answers = [];
     } else {
-      const selected = Array.from(view.querySelectorAll('input:checked, input[type=number]'), input => Number(input.value));
+      const selected = Array.from(view.querySelectorAll('input:checked, #ukmecView > input[type=number]'), input => Number(input.value));
       if (!selected.length) {
         view.querySelector('[role=alert]').textContent = 'Select an answer to continue.';
         return;
