@@ -1740,7 +1740,7 @@ window.addEventListener('cep-theme-css-ready',()=>{
   if(!pages.has(path))return;
   const base=document.currentScript?.src||location.href;
   const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('home-card-pins.css?v=16',base).href;document.head.append(css);
-  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=14',base).href;document.head.append(script);
+  const script=document.createElement('script');script.src=new URL('home-card-pins.js?v=15',base).href;document.head.append(script);
 })();
 
 // Hide scrollbar chrome on pinned content while preserving scrolling.

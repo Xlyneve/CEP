@@ -154,6 +154,47 @@
     await fs.setDoc(fs.doc(db,'homePinnedCards',identity.key),JSON.parse(JSON.stringify(value)));
     pins.set(value.key,value);changed(true);message('Pinned to Home');
   }
+  // Save the source and its Home reference together, so neither can be orphaned.
+  async function createPinnedNote(file, title, text) {
+    const source = sources[file.toLowerCase()];
+    if (!home || !source || !['notebookNotes','informationNotes','recallNotes','nurseNotes','explainNotes'].includes(source[2])) {
+      throw Error('Unsupported note section.');
+    }
+    const [sourceFile, sourceTitle, collection] = source;
+    const {db, fs} = await store();
+    const ref = fs.doc(fs.collection(db, collection));
+    const id = ref.id;
+    const key = keyFor(sourceFile, id);
+    const safe = document.createElement('div');
+    safe.textContent = text;
+    const richHtml = safe.innerHTML.replace(/\r?\n/g, '<br>');
+    const now = new Date();
+    const notebook = collection === 'notebookNotes';
+    let data;
+    if (notebook) {
+      data = {text, textHtml:richHtml, color:'#C0B7BB', date:now.toISOString()};
+    } else if (collection === 'informationNotes') {
+      data = {title, text:richHtml, url:'', image:'', timestamp:now.getTime()};
+    } else if (collection === 'explainNotes') {
+      data = {title, text:richHtml, url:'', timestamp:now.toISOString()};
+    } else {
+      data = {title, note:richHtml, url:'', image:'', time:now.toISOString()};
+    }
+    const entry = {
+      file:sourceFile, id, focusId:id, sourceTitle, title:title || text.split('\n')[0].slice(0,100),
+      text, displayText:text, richHtml, cardColour:data.color || '',
+      record:{id, data}, destinationUrl:sourceFile+'#cepId='+encodeURIComponent(id)
+    };
+    const pin = {key, file:sourceFile, sourceId:id, collection, project:mainProject, pinnedAt:now.getTime(), entry};
+    const batch = fs.writeBatch(db);
+    batch.set(ref, notebook ? {...data, date:fs.serverTimestamp()} : data);
+    batch.set(fs.doc(db,'homePinnedCards',key), pin);
+    await batch.commit();
+    pins.set(key, pin);
+    changed(true);
+    window.invalidateCepSearchCache?.('main:'+collection);
+    message('Saved and pinned to Home');
+  }
   async function unpin(key) {
     const {db,fs}=await store();await fs.deleteDoc(fs.doc(db,'homePinnedCards',key));pins.delete(key);changed(true);message('Removed from Home');
   }
@@ -777,6 +818,6 @@
   window.addEventListener('resize',()=>{syncMobilePins();let i=0;for(const [key,widget]of widgets){place(widget,layout()[device()+':'+key],i++);applyPinZoom(widget);}},{passive:true});
   window.addEventListener('pagehide',()=>{savePinScrollPositions();homeActive=false;++lifecycle;homeUnsubscribe?.();homeUnsubscribe=null;for(const watch of sourceWatches.values())watch.stop();for(const stop of authWatches.values())stop();sourceWatches.clear();authWatches.clear();});
   window.addEventListener('pageshow',event=>{if(home&&event.persisted)void startHome();});
-  window.CEPHomeCardPins={pin,unpin,has:key=>pins.has(key)};
+  window.CEPHomeCardPins={pin,unpin,has:key=>pins.has(key),createPinnedNote};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
