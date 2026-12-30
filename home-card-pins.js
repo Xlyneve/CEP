@@ -472,7 +472,25 @@
     const entry={...pin.entry,richHtml:withoutPreviewTools(pin.entry.richHtml),record:{...pin.entry.record,data:{...pin.entry.record?.data}}};
     for(const field of ['note','content','text'])if(!(field==='text'&&entry.file.toLowerCase()==='notes.html'))entry.record.data[field]=withoutPreviewTools(entry.record.data[field]);
     widget.setAttribute('aria-label','Pinned note: '+entry.title);
-    if(pin.missing){const missing=document.createElement('p');missing.className='cep-home-pin-missing';missing.textContent='The original note was deleted. You can unpin this card.';content.append(missing);widget.style.setProperty('--cep-pin-ink',getComputedStyle(missing).color);return;}
+    if(pin.missing){
+      const missing=document.createElement('p');
+      missing.className='cep-home-pin-missing';
+      missing.textContent='The original note was deleted.';
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.textContent='Unpin from Home';
+      remove.style.cssText='display:block;margin:8px auto;padding:8px 12px;border-radius:10px;background:#57438c;color:white;-webkit-text-fill-color:white;cursor:pointer;border:0;';
+      remove.onclick=async event=>{
+        event.stopPropagation();
+        if(remove.disabled)return;
+        remove.disabled=true;
+        try{await unpin(pin.key);}
+        catch{remove.disabled=false;message('Could not unpin. Please try again.');}
+      };
+      content.append(missing,remove);
+      widget.style.setProperty('--cep-pin-ink',getComputedStyle(missing).color);
+      return;
+    }
     if(entry.file.toLowerCase()==='chatgptx.html') {
       const body=document.createElement('div');body.className='cep-xgpt-rich-content';
       if(window.renderXgptSearchRichContent)window.renderXgptSearchRichContent(body,entry.richHtml,[]);
