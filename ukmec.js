@@ -4,8 +4,8 @@
     'Progestogen-only pill (POP)', 'Combined pill, patch or ring (CHC)'
   ];
   const meanings = [
-    '', 'No restriction for this factor.', 'Benefits generally outweigh risks.',
-    'Risks usually outweigh benefits. Seek expert clinical judgement or specialist advice.',
+    '', 'This condition places no restriction on using the method.', 'The benefits of using this method generally outweigh the risks.',
+    'Risks usually outweigh the benefits. Seek expert clinical judgement or specialist advice. Usually avoid this method unless suitable alternatives are unavailable or unacceptable.',
     'Unacceptable health risk. Do not use this method.'
   ];
 
@@ -144,6 +144,20 @@
     return element;
   }
 
+  function showGuide() {
+    const guide = add('details', '');
+    add('summary', 'What do the categories mean?', guide);
+    for (let category = 1; category <= 4; category++) {
+      const row = add('p', '', guide);
+      add('strong', 'Category ' + category + '  ', row);
+      row.append(meanings[category]);
+    }
+    const source = add('a', 'UKMEC 2025 definitions · page 14', guide);
+    source.href = 'UKMEC_2025_Summary_Tables.pdf#page=14';
+    source.target = '_blank';
+    source.rel = 'noopener';
+  }
+
   function showResult() {
     const [method, continuing, age] = answers;
     const factors = [];
@@ -215,7 +229,12 @@
     view.scrollTop = 0;
     back.hidden = step === 0;
     next.textContent = step === questions.length ? 'Start again' : step === questions.length - 1 ? 'Show result' : 'Next';
-    if (step === questions.length) return showResult();
+    if (step === questions.length) {
+      showResult();
+      showGuide();
+      return;
+    }
+    showGuide();
     const [title, options, multiple] = questions[step];
     add('small', 'Question ' + (step + 1) + ' of ' + questions.length);
     const heading = add('h2', title);
