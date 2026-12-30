@@ -420,8 +420,20 @@
         const lastShown = Number(localStorage.getItem(key));
         if (lastShown && Date.now() - lastShown < spotlightIntervalMs) return;
       } catch {}
-      const rect = panel.getBoundingClientRect();
-      if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
+      function visibleDayRect() {
+        const frameRect = frame.getBoundingClientRect();
+        const dayRect = day.getBoundingClientRect();
+        if (!frame.clientWidth || !frame.clientHeight) return null;
+        const scaleX = frameRect.width / frame.clientWidth;
+        const scaleY = frameRect.height / frame.clientHeight;
+        const left = Math.max(0,frameRect.left,frameRect.left + dayRect.left * scaleX);
+        const top = Math.max(0,frameRect.top,frameRect.top + dayRect.top * scaleY);
+        const right = Math.min(innerWidth,frameRect.right,frameRect.left + dayRect.right * scaleX);
+        const bottom = Math.min(innerHeight,frameRect.bottom,frameRect.top + dayRect.bottom * scaleY);
+        return right > left && bottom > top ? {left,top,width:right-left,height:bottom-top} : null;
+      }
+      const rect = visibleDayRect();
+      if (!rect) return;
       const ring = document.createElement('div');
       ring.className = 'cep-day-spotlight';
       ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483600;border-radius:16px;box-shadow:0 0 0 2px #fff,0 0 25px 5px #ffffffaa,0 0 0 100vmax #20152955';
@@ -435,25 +447,34 @@
       document.body.append(ring);
       const half = hint.offsetWidth/2+5;
       hint.style.left = Math.max(half,Math.min(innerWidth-half,rect.left+rect.width/2))+'px';
+      let positionFrame;
+      const followDay = () => {
+        const current = visibleDayRect();
+        if (!current || !day.isConnected) { endSpotlight?.(); return; }
+        Object.assign(ring.style,{left:current.left+'px',top:current.top+'px',width:current.width+'px',height:current.height+'px'});
+        hint.style.top = Math.max(6,current.top-42)+'px';
+        hint.style.left = Math.max(half,Math.min(innerWidth-half,current.left+current.width/2))+'px';
+        positionFrame = requestAnimationFrame(followDay);
+      };
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const fade = ring.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.8},{opacity:0}],3000);
       const zoom = !reduced && panel.animate([{scale:'1'},{scale:'1.012',offset:.2},{scale:'1'}],{duration:3000,easing:'ease-in-out'});
       const events = new AbortController();
       endSpotlight = () => {
         events.abort();
+        cancelAnimationFrame(positionFrame);
         fade.cancel();
         if (zoom) zoom.cancel();
         ring.remove();
         endSpotlight = null;
       };
       fade.onfinish = endSpotlight;
+      positionFrame = requestAnimationFrame(followDay);
       for (const target of [window,frame.contentWindow]) {
         for (const type of ['pointerdown','keydown']) {
           target.addEventListener(type,endSpotlight,{capture:true,passive:true,signal:events.signal});
         }
       }
-      window.addEventListener('scroll',endSpotlight,{signal:events.signal});
-      window.addEventListener('resize',endSpotlight,{signal:events.signal});
       try { localStorage.setItem(key,String(Date.now())); } catch {}
     }
     requestAnimationFrame(show);
