@@ -31,6 +31,7 @@
   </script>
   <style>
     html.notepad-window body { background: white !important; }
+    .notepad-window #addNote { display: none; }
     .notepad-window .pad-controls button.dot {
       transition: none;
       transform: none !important;
@@ -68,5 +69,20 @@
     <div id="notes" class="notes" aria-live="polite"></div>
   </main>
   <script src="notepad.js?v=20261231-window"></script>
+  <script>
+    if (document.documentElement.classList.contains("notepad-window")) {
+      const picker = document.getElementById("notePicker");
+      const add = document.getElementById("addNote");
+      const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ Return" : "Ctrl Enter";
+      picker.title = "Switch notes · New note: " + shortcut;
+      picker.setAttribute("aria-description", "New note: " + shortcut);
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || event.isComposing || event.altKey || event.shiftKey ||
+            event.metaKey === event.ctrlKey) return;
+        event.preventDefault();
+        if (!event.repeat) add.click();
+      });
+    }
+  </script>
 </body>
 </html>
