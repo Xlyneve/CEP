@@ -14,6 +14,7 @@
       <h2 id="quickNoteHeading"></h2>
       <label>Title<input name="title" maxlength="160" autocomplete="off"></label>
       <label>Note<textarea name="body" required rows="6" maxlength="30000"></textarea></label>
+      <div class="swatches" role="group" aria-label="Card color" hidden></div>
       <p role="alert"></p>
       <footer>
         <button type="button">Cancel</button>
@@ -39,6 +40,9 @@
     #homeQuickNote footer { display: flex; justify-content: flex-end; gap: 10px; }
     #homeQuickNote button { padding: 10px 16px; border-radius: 10px; cursor: pointer; }
     #homeQuickNote button[type=submit] { background: #57438c; color: white; border: 0; }
+    #homeQuickNote .swatches:not([hidden]) { display:flex; flex-wrap:wrap; gap:9px; margin:14px 3px 0; }
+    #homeQuickNote .swatches button { width:24px; height:24px; padding:0; border:1px solid #0003; border-radius:50%; }
+    #homeQuickNote .swatches [aria-pressed=true] { outline:2px solid var(--theme-ink,#292532); outline-offset:2px; }
     #homeQuickNote [role=alert] { color: #a52743; }
   `;
   document.head.append(style);
@@ -53,6 +57,45 @@
   let file;
   let timer;
 
+  const swatches = form.querySelector('.swatches');
+  const historyKey = 'cep.quickNote.recentColors';
+  let recent = [];
+  let selected;
+  function showColors(draft) {
+    selected = undefined;
+    swatches.replaceChildren();
+    swatches.hidden = true;
+    for (const prop of ['background','color','-webkit-text-fill-color']) body.style.removeProperty(prop);
+    if (file !== 'notes.html') return;
+    const palette = window.getCepNoteColorPalette?.() || [];
+    if (!palette.length) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(historyKey));
+      if (Array.isArray(saved)) recent = saved.slice(0,3);
+    } catch {}
+    const choices = palette.map((_,i) => i);
+    let available = choices.filter(i => !recent.includes(i));
+    if (!available.length) available = [recent.slice().reverse().find(i => choices.includes(i)) ?? 0];
+    function choose(i) {
+      selected = i;
+      body.style.setProperty('background',palette[i].solid,'important');
+      body.style.setProperty('color',palette[i].ink,'important');
+      body.style.setProperty('-webkit-text-fill-color','currentColor','important');
+      Array.from(swatches.children).forEach((button,j) => button.setAttribute('aria-pressed',String(i === j)));
+    }
+    palette.forEach((color,i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.title = 'Card color ' + (i+1) + ' · ' + color.solid;
+      button.setAttribute('aria-label',button.title);
+      button.style.setProperty('background',color.solid,'important');
+      button.onclick = () => { if (!save.disabled) choose(i); };
+      swatches.append(button);
+    });
+    swatches.hidden = false;
+    choose(palette[draft?.selected] ? draft.selected : available[Math.floor(Math.random()*available.length)]);
+  }
+
   function targetFile(target) {
     const link = target.closest('a.card, a.circle');
     if (!link || link.origin !== location.origin) return;
@@ -64,6 +107,7 @@
     if (dialog.open || document.querySelector('dialog[open]')) return;
     file = name;
     const draft = drafts.get(file);
+    showColors(draft);
     title.value = draft?.title || '';
     body.value = draft?.body || '';
     title.parentElement.hidden = file === 'notes.html';
@@ -86,7 +130,7 @@
     const link = event.target.closest('a');
     timer = setTimeout(() => {
       if (link.isConnected && link.matches(':hover') && document.hasFocus()) open(file);
-    }, 2000);
+    }, file === 'notes.html' ? 3000 : 2000);
   });
   document.addEventListener('pointerout', event => {
     const link = event.target.closest('a');
@@ -109,7 +153,7 @@
     if (save.disabled) event.preventDefault();
   });
   dialog.addEventListener('close', () => {
-    if (body.value || title.value) drafts.set(file, {title:title.value, body:body.value});
+    if (body.value || title.value) drafts.set(file, {title:title.value, body:body.value, selected});
     else drafts.delete(file);
     form.reset();
   });
@@ -130,7 +174,11 @@
     save.disabled = cancel.disabled = title.disabled = body.disabled = true;
     status.textContent = 'Saving…';
     try {
-      await pins.createPinnedNote(file, file === 'notes.html' ? '' : heading || 'Untitled', text);
+      await pins.createPinnedNote(file, file === 'notes.html' ? '' : heading || 'Untitled', text, selected);
+      if (Number.isInteger(selected)) {
+        recent = [selected, ...recent.filter(i => i !== selected)].slice(0,3);
+        try { localStorage.setItem(historyKey,JSON.stringify(recent)); } catch {}
+      }
       form.reset();
       dialog.close();
     } catch {
