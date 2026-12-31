@@ -1704,15 +1704,12 @@ html.theme-homecal #calendar .day, html.theme-homecal #todoList .todo-item {
   -webkit-backdrop-filter: none !important;
   transition: none !important;
 }
-html.theme-homecal #calendar .libraryOccurrence { border-top: 1px solid #ad839966 !important; margin-top: 6px !important; padding-top: 4px !important; }
-.libraryOccurrence button {
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  padding: 0 3px;
-  font-size: 12px;
+#calendar .libraryOccurrence {
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
 }
-.libraryOccurrence button { float: right; }
 </style>
 <style>
 .glass-input {
@@ -2375,11 +2372,10 @@ function renderOccurrences() {
         tick.textContent = active ? '✔' : '☐';
         tick.setAttribute('aria-checked', String(active));
       };
-      const save = async (checked, skipped) => {
+      const save = async checked => {
         const previous = notes[field];
-        const value = { note, checked, skipped };
+        const value = { note, checked };
         notes[field] = value;
-        if (skipped) row.remove();
         try {
           await setDoc(ref, { [field]: value }, { merge: true });
         } catch {
@@ -2400,7 +2396,7 @@ function renderOccurrences() {
           if (index >= 0) checked.splice(index, 1);
           else checked.push(position);
           paintTick(tick, index < 0);
-          void save(checked, false);
+          void save(checked);
         };
         tick.onkeydown = event => {
           if (event.key === ' ' || event.key === 'Enter') {
@@ -2409,12 +2405,6 @@ function renderOccurrences() {
           }
         };
       });
-      const skip = libraryButton('×', () => {
-        if (confirm('Skip this note on ' + date.toLocaleDateString() + '?')) void save([], true);
-      });
-      skip.title = 'Skip this date';
-      skip.setAttribute('aria-label', skip.title);
-      row.prepend(skip);
       day.append(row);
     }
   });
