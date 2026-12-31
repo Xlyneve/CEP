@@ -1660,14 +1660,14 @@ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:
   background: #fff8f7;
   color: #36272e;
   border: none;
-  border-radius: 18px;
+  border-radius: 32px;
   padding: 20px;
   font: 14px system-ui;
 }
 #library::backdrop { background: #301c334d; }
 #library button, #library select, #library input[type=date] {
   border: 1px solid #d4bfc9;
-  border-radius: 8px;
+  border-radius: 18px;
   padding: 6px 9px;
   background: white;
   font: inherit;
@@ -1690,11 +1690,13 @@ html.theme-homecal #library #libraryBody {
   padding: 10px !important;
   background: white !important;
   border: 1px solid #d4bfc9 !important;
-  border-radius: 8px;
+  border-radius: 18px;
   font-size: 15px;
 }
 #libraryBody:empty::before { content: 'Write a note…'; color: #796975; }
 #libraryList > button { display: block; width: 100%; text-align: left; margin: 6px 0; overflow-wrap: anywhere; }
+#libraryList { margin-top: 20px; }
+#libraryList h3 { font-size: 14px; margin: 0 0 8px; }
 #openLibrary { white-space: nowrap; }
 #libraryPreview { display: block; padding: 8px 0; }
 #library #saveTemplate { background: #dfc0cf; }
@@ -1844,8 +1846,7 @@ html.theme-homecal #calendar .day, html.theme-homecal #todoList .todo-item {
 </script>
 <dialog id="library">
   <header><strong>Note Library</strong><button id="closeLibrary">Close</button></header>
-  <section id="libraryList"></section>
-  <form id="libraryForm" hidden>
+  <form id="libraryForm">
     <div id="libraryBody" class="day-note-editor" role="textbox" aria-label="Note" contenteditable="true"></div>
     <footer>
       <button type="button" data-format="bold"><b>B</b></button>
@@ -1866,11 +1867,13 @@ html.theme-homecal #calendar .day, html.theme-homecal #todoList .todo-item {
     <output id="libraryPreview"></output>
     <footer>
       <button id="saveTemplate">Save note</button>
-      <button type="button" id="backToLibrary">Back</button>
+      <button type="button" id="backToLibrary">New note</button>
       <button type="button" id="deleteTemplate">Delete</button>
     </footer>
   </form>
   <div role="alert" id="libraryError"></div>
+  <div id="libraryCopy"></div>
+  <section id="libraryList"></section>
 </dialog>
 <script type="module">
 import { attachHoliday } from "./homecal-holidays.js?v=2";
@@ -2181,18 +2184,16 @@ function libraryButton(label, action) {
   return button;
 }
 
-function showLibraryList() {
-  libraryForm.hidden = true;
-  libraryList.hidden = false;
-  libraryField('libraryError').textContent = '';
-  libraryList.replaceChildren(libraryButton('New note', () => editTemplate()));
+function updateLibraryCopy() {
+  const container = libraryField('libraryCopy');
+  container.replaceChildren();
   const sources = document.createElement('select');
   sources.setAttribute('aria-label', 'Day note to copy');
   if (visibleMonth) {
     const { year, month, days } = visibleMonth;
     for (const { day, number } of days) {
       const editor = day.querySelector('[contenteditable=true]');
-      if (!day.isConnected || !getDayNoteText(editor).trim()) continue;
+      if (!day.isConnected || !editor?.textContent.trim()) continue;
       const label = getDayName(year, month, number) + ' ' + number + ' ' + months[month];
       sources.add(new Option(label, getDayNoteStorageValue(editor)));
     }
@@ -2200,8 +2201,16 @@ function showLibraryList() {
   if (sources.length) {
     const copy = document.createElement('footer');
     copy.append(sources, libraryButton('Copy day note', () => editTemplate(undefined, sources.value)));
-    libraryList.append(copy);
+    container.append(copy);
   }
+}
+
+function showLibraryList() {
+  libraryList.replaceChildren();
+  if (!templates.size) return;
+  const heading = document.createElement('h3');
+  heading.textContent = 'Saved notes';
+  libraryList.append(heading);
   for (const [id, versions] of templates) {
     const title = getStoredDayNoteText(versions.at(-1).note).trim().slice(0, 80);
     libraryList.append(libraryButton(title, () => editTemplate(id)));
@@ -2210,10 +2219,11 @@ function showLibraryList() {
 
 document.getElementById('openLibrary').onclick = () => {
   showLibraryList();
-  library.showModal();
+  updateLibraryCopy();
+  editTemplate();
 };
 libraryField('closeLibrary').onclick = () => library.close();
-libraryField('backToLibrary').onclick = showLibraryList;
+libraryField('backToLibrary').onclick = () => editTemplate();
 
 function addChoices(id, labels, first) {
   labels.forEach((name, index) => {
@@ -2232,8 +2242,8 @@ function editTemplate(id, copy = '') {
   if (!library.open) library.showModal();
   editingTemplate = id;
   const saved = templates.get(id)?.at(-1);
-  libraryList.hidden = true;
-  libraryForm.hidden = false;
+  libraryField('backToLibrary').hidden = !id;
+  libraryField('saveTemplate').textContent = id ? 'Save changes' : 'Save note';
   libraryField('libraryError').textContent = '';
   libraryField('deleteTemplate').hidden = !id;
   libraryForm.reset();
@@ -2249,6 +2259,7 @@ function editTemplate(id, copy = '') {
     }
   }
   updatePreview();
+  library.scrollTop = 0;
   libraryBody.focus();
 }
 
@@ -2340,7 +2351,7 @@ libraryField('deleteTemplate').onclick = async () => {
   if (!confirm('Delete this library note from all dates?')) return;
   try {
     await deleteDoc(doc(libraryRef, editingTemplate));
-    showLibraryList();
+    editTemplate();
   } catch {
     libraryField('libraryError').textContent = 'Could not delete the note.';
   }
@@ -2390,7 +2401,7 @@ onSnapshot(libraryRef, snapshot => {
   templates.clear();
   snapshot.forEach(item => templates.set(item.id, item.data().versions));
   document.getElementById('openLibrary').disabled = false;
-  if (libraryForm.hidden && library.open) showLibraryList();
+  if (library.open) showLibraryList();
   renderOccurrences();
 }, () => {
   document.getElementById('openLibrary').disabled = true;
