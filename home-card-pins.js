@@ -174,7 +174,7 @@
     pins.set(value.key,value);changed(true);message('Pinned to Home');
   }
   // Save the source and its Home reference together, so neither can be orphaned.
-  async function createPinnedNote(file, title, text) {
+  async function createPinnedNote(file, title, text, paletteIndex) {
     const source = sources[file.toLowerCase()];
     if (!home || !source || !['notebookNotes','informationNotes','recallNotes','nurseNotes','explainNotes'].includes(source[2])) {
       throw Error('Unsupported note section.');
@@ -191,7 +191,9 @@
     const notebook = collection === 'notebookNotes';
     let data;
     if (notebook) {
-      data = {text, textHtml:richHtml, color:'#C0B7BB', date:now.toISOString()};
+      const colour = Number.isInteger(paletteIndex) && window.getCepNoteColorPalette?.()[paletteIndex];
+      data = {text, textHtml:richHtml, color:colour?.solid || '#C0B7BB', date:now.toISOString()};
+      if (colour) data.paletteIndex = paletteIndex;
     } else if (collection === 'informationNotes') {
       data = {title, text:richHtml, url:'', image:'', timestamp:now.getTime()};
     } else if (collection === 'explainNotes') {
