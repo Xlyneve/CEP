@@ -676,7 +676,6 @@ button:hover,
     0 3px 6px rgba(0, 0, 0, 0.08);
   position: relative;
   overflow: hidden;
-  will-change: transform, box-shadow;
 }
 
 .day:hover {
@@ -1700,6 +1699,11 @@ html.theme-homecal #library #libraryBody {
 #libraryPreview { display: block; padding: 8px 0; }
 #library #saveTemplate { background: #dfc0cf; }
 #calendar .day { min-width: 0; }
+html.theme-homecal #calendar .day, html.theme-homecal #todoList .todo-item {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}
 html.theme-homecal #calendar .libraryOccurrence { border-top: 1px solid #ad839966 !important; margin-top: 6px !important; padding-top: 4px !important; }
 .libraryOccurrence button {
   border: none;
@@ -2029,8 +2033,8 @@ async function loadCalendar(scrollToday = true) {
   const firstRenderedDay = homeEmbedToday ? selectedDay : 1;
   const lastRenderedDay = homeEmbedToday ? selectedDay : daysInMonth;
   for (let i = firstRenderedDay; i <= lastRenderedDay; i++) {
-    const note = notes[i] || "";
-	const noteText = getStoredDayNoteText(note);
+    const pending = pendingCalendarSaves.get(calendarSaveKey(year, month + 1, i));
+    const note = pending ? getDayNoteStorageValue(pending.editor) : notes[i] || "";
 	const day = document.createElement('div');
 	day.className = 'day';
     day.dataset.weekday = String(new Date(year, month, i).getDay());
@@ -2039,9 +2043,6 @@ if (homeEmbedToday && i === selectedDay) {
   day.classList.add('embedded-selected-day');
 }
 
-if (noteText.trim()) {
-  day.classList.add('has-note');
-}
 
     if (i === today.getDate() &&
         month === today.getMonth() &&
@@ -2052,6 +2053,7 @@ if (noteText.trim()) {
     day.innerHTML = `<div class="date-number" role="button" tabindex="0">${getDayName(year, month, i)} ${i}</div>`;
     const dateNumber = day.querySelector('.date-number');
     const editor = createDayNoteEditor(note, year, month + 1, i, day);
+    day.classList.toggle('has-note', !!editor.textContent.trim());
     day.appendChild(editor);
 
     visibleMonth.days.push({ day, number: i });
@@ -2069,6 +2071,7 @@ if (noteText.trim()) {
       }
     });
 
+    if (pending) editor._dirty = true;
     void legacyChecklistsPromise.then(legacyChecklists =>
       migrateLegacyChecklist(editor, year, month + 1, i, day, legacyChecklists.get(getChecklistDateKey(year, month + 1, i)))
     );
@@ -2191,7 +2194,7 @@ function showLibraryList() {
   if (visibleMonth) {
     const { year, month, days } = visibleMonth;
     for (const { day, number } of days) {
-      const editor = day.querySelector('.day-note-editor');
+      const editor = day.querySelector('[contenteditable=true]');
       if (!day.isConnected || !getDayNoteText(editor).trim()) continue;
       const label = getDayName(year, month, number) + ' ' + number + ' ' + months[month];
       sources.add(new Option(label, getDayNoteStorageValue(editor)));
@@ -2348,42 +2351,56 @@ libraryField('deleteTemplate').onclick = async () => {
 
 function renderOccurrences() {
   if (!visibleMonth || !visibleMonth.days[0]?.day.isConnected) return;
+  const renderedNotes = new Map();
   const { year, month, days, notes, ref } = visibleMonth;
   days.forEach(({ day, number }) => {
     day.querySelectorAll('.libraryOccurrence').forEach(element => element.remove());
+    if (!templates.size) return;
     const date = new Date(year, month, number);
     for (const [id, versions] of templates) {
       const note = scheduledNote(versions, date);
       const field = 'occurrence_' + id + '_' + number;
       const state = notes[field];
       if (!note || state?.skipped) continue;
-      const row = document.createElement('div');
-      row.className = 'libraryOccurrence day-note-editor';
-      renderStoredDayNote(row, note);
+      if (!renderedNotes.has(note)) {
+        const sample = document.createElement('div');
+        sample.className = 'libraryOccurrence day-note-editor';
+        renderStoredDayNote(sample, note);
+        renderedNotes.set(note, sample);
+      }
+      const row = renderedNotes.get(note).cloneNode(true);
       const ticks = [...row.querySelectorAll('.day-note-tick')];
-      const checked = state?.note === note ? [...state.checked] : [];
-      const save = async skipped => {
+      const paintTick = (tick, active) => {
+        tick.classList.toggle('checked', active);
+        tick.textContent = active ? '✔' : '☐';
+        tick.setAttribute('aria-checked', String(active));
+      };
+      const save = async (checked, skipped) => {
+        const previous = notes[field];
         const value = { note, checked, skipped };
         notes[field] = value;
-        renderOccurrences();
+        if (skipped) row.remove();
         try {
           await setDoc(ref, { [field]: value }, { merge: true });
         } catch {
-          if (notes[field] === value) notes[field] = state;
-          renderOccurrences();
+          if (notes[field] === value) {
+            notes[field] = previous;
+            renderOccurrences();
+          }
           alert('Could not save this occurrence. Try again.');
         }
       };
       ticks.forEach((tick, position) => {
-        const active = checked.includes(position);
-        tick.classList.toggle('checked', active);
-        tick.textContent = active ? '✔' : '☐';
-        tick.setAttribute('aria-checked', String(active));
+        paintTick(tick, state?.note === note && state.checked.includes(position));
         tick.tabIndex = 0;
         tick.onclick = () => {
-          if (active) checked.splice(checked.indexOf(position), 1);
+          const current = notes[field];
+          const checked = current?.note === note ? [...current.checked] : [];
+          const index = checked.indexOf(position);
+          if (index >= 0) checked.splice(index, 1);
           else checked.push(position);
-          void save(false);
+          paintTick(tick, index < 0);
+          void save(checked, false);
         };
         tick.onkeydown = event => {
           if (event.key === ' ' || event.key === 'Enter') {
@@ -2393,7 +2410,7 @@ function renderOccurrences() {
         };
       });
       const skip = libraryButton('×', () => {
-        if (confirm('Skip this note on ' + date.toLocaleDateString() + '?')) void save(true);
+        if (confirm('Skip this note on ' + date.toLocaleDateString() + '?')) void save([], true);
       });
       skip.title = 'Skip this date';
       skip.setAttribute('aria-label', skip.title);
@@ -2463,7 +2480,7 @@ function getNodeTextLength(node) {
 function getCaretOffset(editor) {
   const selection = window.getSelection();
   if (!selection.rangeCount || !editor.contains(selection.focusNode)) {
-    return editor._lastCaretPosition ?? getDayNoteText(editor).length;
+    return getDayNoteText(editor).length;
   }
 
   let offset = 0;
@@ -2543,7 +2560,6 @@ function setCaretOffset(editor, requestedOffset) {
 
   selection.removeAllRanges();
   selection.addRange(range);
-  editor._lastCaretPosition = requestedOffset;
 }
 
 function renderDayNoteText(editor, text, caretOffset = null) {
@@ -2613,12 +2629,8 @@ function renderStoredDayNote(editor, note) {
 }
 
 function updateDayNoteState(editor, year, month, day, dayElement) {
-  const note = getDayNoteText(editor);
-  dayElement.classList.toggle('has-note', !!note.trim());
-  const storedNote = getDayNoteStorageValue(editor);
-  if (storedNote === editor._lastScheduledValue) return;
-  editor._lastScheduledValue = storedNote;
-  scheduleCalendarSave(year, month, day, storedNote);
+  dayElement.classList.toggle('has-note', !!editor.textContent.trim());
+  scheduleCalendarSave(year, month, day, editor);
 }
 
 function getTickImmediatelyBeforeCaret(editor) {
@@ -2682,11 +2694,11 @@ document.addEventListener('visibilitychange', () => {
 function calendarSaveKey(year, month, day) {
   return `${year}-${month}-${day}`;
 }
-function scheduleCalendarSave(year, month, day, note) {
+function scheduleCalendarSave(year, month, day, editor) {
   const key = calendarSaveKey(year, month, day);
   const existing = pendingCalendarSaves.get(key);
   if (existing) window.clearTimeout(existing.timer);
-  const pending = { year, month, day, note, timer: 0 };
+  const pending = { year, month, day, editor, timer: 0 };
   pending.timer = window.setTimeout(() => void flushCalendarSave(key), 1200);
   pendingCalendarSaves.set(key, pending);
 }
@@ -2694,7 +2706,14 @@ async function flushCalendarSave(key) {
   const pending = pendingCalendarSaves.get(key);
   if (!pending) return;
   window.clearTimeout(pending.timer);
+  const { editor } = pending;
+  pending.note = getDayNoteStorageValue(editor);
+  if (pending.note === editor._lastScheduledValue) {
+    pendingCalendarSaves.delete(key);
+    return;
+  }
   pendingCalendarSaves.delete(key);
+  editor._lastScheduledValue = pending.note;
   const previous = activeCalendarSaves.get(key);
   const save = (previous || Promise.resolve()).catch(() => {}).then(() =>
     saveCalendar(pending.year, pending.month, pending.day, pending.note));
@@ -2704,6 +2723,7 @@ async function flushCalendarSave(key) {
   } catch (error) {
     // Keep the newest unsaved edit available for a later blur/retry.
     if (activeCalendarSaves.get(key) !== save) return;
+    editor._lastScheduledValue = null;
     if (!pendingCalendarSaves.has(key)) pendingCalendarSaves.set(key, pending);
     console.error('Unable to save calendar note:', error);
     alert('Your calendar note could not save. Keep this page open and click out of the note to retry.');
@@ -2720,18 +2740,16 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
   editor.setAttribute('role', 'textbox');
   editor.setAttribute('aria-multiline', 'true');
   editor.setAttribute('aria-label', 'Day note');
-  editor._lastCaretPosition = getStoredDayNoteText(note).length;
   editor._dirty = false;
 
-  renderStoredDayNote(editor, note);
-  editor._lastScheduledValue = getDayNoteStorageValue(editor);
+  if (note) renderStoredDayNote(editor, note);
+  editor._lastScheduledValue = note;
 
   const rememberCaret = () => {
     const selection = window.getSelection();
     if (selection.rangeCount && editor.contains(selection.focusNode)) {
       editor._lastCaretRange = selection.getRangeAt(0).cloneRange();
     }
-    editor._lastCaretPosition = getCaretOffset(editor);
   };
 
   editor.addEventListener('focus', rememberCaret);
@@ -2814,7 +2832,7 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
     rememberCaret();
 
     if (event.data && /[☐☑✔]/.test(event.data)) {
-      const caret = editor._lastCaretPosition;
+      const caret = getCaretOffset(editor);
       renderStoredDayNote(editor, getDayNoteStorageValue(editor));
       setCaretOffset(editor, caret);
     }
@@ -2823,7 +2841,6 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
   });
 
   editor.addEventListener('blur', () => {
-    updateDayNoteState(editor, year, month, day, dayElement);
     void flushCalendarSave(calendarSaveKey(year, month, day));
   });
 
@@ -2878,7 +2895,6 @@ function insertTickAtCaret(editor, year, month, day, dayElement) {
   selection.removeAllRanges();
   selection.addRange(range);
   editor._lastCaretRange = range.cloneRange();
-  editor._lastCaretPosition = getCaretOffset(editor);
   updateDayNoteState(editor, year, month, day, dayElement);
 }
 
@@ -2911,6 +2927,7 @@ async function migrateLegacyChecklist(editor, year, month, day, dayElement, snap
 
     if (editor._dirty) return;
     renderDayNoteText(editor, note);
+    editor._lastScheduledValue = note;
     dayElement.classList.toggle('has-note', !!note.trim());
     void saveCalendar(year, month, day, note);
     await setDoc(ref, { migratedToNote: true, migratedAt: Date.now() }, { merge: true });
@@ -2989,7 +3006,7 @@ function setTodoWidth(width, save = false) {
   todoResizer.setAttribute('aria-valuenow', String(Math.round(todoWidth)));
   if (save) localStorage.setItem(todoWidthKey, String(Math.round(todoWidth)));
   requestAnimationFrame(() => {
-    todoPanel.querySelectorAll('textarea').forEach(autoResizeTextarea);
+    todoPanel.querySelectorAll('textarea').forEach(scheduleTextareaResize);
   });
 }
 
@@ -3103,9 +3120,17 @@ function scheduleTextareaResize(textarea) {
   if (textareaResizeFrame) return;
   textareaResizeFrame = requestAnimationFrame(() => {
     textareaResizeFrame = 0;
-    pendingTextareaResizes.forEach(field => {
-      if (field.isConnected) autoResizeTextarea(field);
+    const fields = [...pendingTextareaResizes].filter(field => field.isConnected && field.getClientRects().length);
+    // Reset all heights before reading layout, then apply the measurements together.
+    fields.forEach(field => { field.style.height = 'auto'; });
+    const heights = fields.map(field => {
+      const style = getComputedStyle(field);
+      const adjustment = style.boxSizing === 'border-box'
+        ? parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+        : -parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      return field.scrollHeight + adjustment;
     });
+    fields.forEach((field, index) => { field.style.height = heights[index] + 'px'; });
     pendingTextareaResizes.clear();
   });
 }
@@ -3131,7 +3156,6 @@ function refreshTodoOrder() {
     if (currentElement !== element) {
       todoListEl.insertBefore(element, currentElement);
     }
-    scheduleTextareaResize(element.querySelector('textarea'));
   });
 }
 
@@ -3549,7 +3573,11 @@ if (homeEmbedToday && embeddedTodoToggle) {
     embeddedTodoToggle.textContent = open ? '<<' : '>>';
     embeddedTodoToggle.setAttribute('aria-expanded', String(open));
     embeddedTodoToggle.setAttribute('aria-label', open ? 'Hide to-do list' : 'Show to-do list');
-    if (open) { loadTodos(); refreshTodoOrder(); }
+    if (open) {
+      loadTodos();
+      refreshTodoOrder();
+      todoListEl.querySelectorAll('textarea').forEach(scheduleTextareaResize);
+    }
     window.parent.postMessage({ type:'homecal-embedded-todo', open }, location.origin);
   };
   embeddedTodoToggle.addEventListener('click', () => {
@@ -3567,7 +3595,7 @@ if (homeEmbedToday && embeddedTodoToggle) {
   });
 }
 window.addEventListener('resize', () => {
-  document.querySelectorAll('.todo-item textarea, #newTodo, .day textarea').forEach(autoResizeTextarea);
+  document.querySelectorAll('.todo-item textarea, #newTodo').forEach(scheduleTextareaResize);
   autoResizeAllDayTextareas();
 });
 
