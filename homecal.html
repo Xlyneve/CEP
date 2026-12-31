@@ -2359,52 +2359,28 @@ function renderOccurrences() {
       const field = 'occurrence_' + id + '_' + number;
       const state = notes[field];
       if (!note || state?.skipped) continue;
-      if (!renderedNotes.has(note)) {
+      const key = calendarSaveKey(year, month + 1, field);
+      const pending = pendingCalendarSaves.get(key);
+      const content = pending ? getDayNoteStorageValue(pending.editor) : state?.edited ?? note;
+      if (!renderedNotes.has(content)) {
         const sample = document.createElement('div');
-        sample.className = 'libraryOccurrence day-note-editor';
-        renderStoredDayNote(sample, note);
-        renderedNotes.set(note, sample);
+        renderStoredDayNote(sample, content);
+        renderedNotes.set(content, sample);
       }
-      const row = renderedNotes.get(note).cloneNode(true);
-      const ticks = [...row.querySelectorAll('.day-note-tick')];
-      const paintTick = (tick, active) => {
-        tick.classList.toggle('checked', active);
-        tick.textContent = active ? '✔' : '☐';
-        tick.setAttribute('aria-checked', String(active));
-      };
-      const save = async checked => {
-        const previous = notes[field];
-        const value = { note, checked };
-        notes[field] = value;
-        try {
-          await setDoc(ref, { [field]: value }, { merge: true });
-        } catch {
-          if (notes[field] === value) {
-            notes[field] = previous;
-            renderOccurrences();
-          }
-          alert('Could not save this occurrence. Try again.');
+      const row = createDayNoteEditor(content, year, month + 1, number, day,
+        { field, note, ref, notes }, renderedNotes.get(content));
+      if (!pending && state?.edited == null && state?.note === note) {
+        // Restore checkbox-only progress, including older saved occurrences.
+        const ticks = row.querySelectorAll('.day-note-tick');
+        for (const index of state.checked || []) {
+          const tick = ticks[index];
+          if (!tick) continue;
+          tick.classList.add('checked');
+          tick.textContent = '✔';
+          tick.setAttribute('aria-checked', 'true');
         }
-      };
-      ticks.forEach((tick, position) => {
-        paintTick(tick, state?.note === note && state.checked.includes(position));
-        tick.tabIndex = 0;
-        tick.onclick = () => {
-          const current = notes[field];
-          const checked = current?.note === note ? [...current.checked] : [];
-          const index = checked.indexOf(position);
-          if (index >= 0) checked.splice(index, 1);
-          else checked.push(position);
-          paintTick(tick, index < 0);
-          void save(checked);
-        };
-        tick.onkeydown = event => {
-          if (event.key === ' ' || event.key === 'Enter') {
-            event.preventDefault();
-            tick.click();
-          }
-        };
-      });
+      }
+      row.querySelectorAll('.day-note-tick').forEach(tick => { tick.tabIndex = 0; });
       day.append(row);
     }
   });
@@ -2619,7 +2595,7 @@ function renderStoredDayNote(editor, note) {
 }
 
 function updateDayNoteState(editor, year, month, day, dayElement) {
-  dayElement.classList.toggle('has-note', !!editor.textContent.trim());
+  if (!editor._occurrence) dayElement.classList.toggle('has-note', !!editor.textContent.trim());
   scheduleCalendarSave(year, month, day, editor);
 }
 
@@ -2685,13 +2661,28 @@ function calendarSaveKey(year, month, day) {
   return `${year}-${month}-${day}`;
 }
 function scheduleCalendarSave(year, month, day, editor) {
-  const key = calendarSaveKey(year, month, day);
+  const key = calendarSaveKey(year, month, editor._occurrence?.field ?? day);
   const existing = pendingCalendarSaves.get(key);
   if (existing) window.clearTimeout(existing.timer);
   const pending = { year, month, day, editor, timer: 0 };
   pending.timer = window.setTimeout(() => void flushCalendarSave(key), 1200);
   pendingCalendarSaves.set(key, pending);
 }
+async function saveScheduledNote({ field, note, ref, notes }, content) {
+  const value = { note, edited: content, checked: [] };
+  if (content.replace(/✔/g, '☐') === note) {
+    // Checkbox-only changes can follow subsequent edits to the library.
+    let index = 0;
+    for (const tick of content.match(/[☐✔]/g) || []) {
+      if (tick === '✔') value.checked.push(index);
+      index++;
+    }
+    value.edited = null;
+  }
+  notes[field] = value;
+  await setDoc(ref, { [field]: value }, { merge: true });
+}
+
 async function flushCalendarSave(key) {
   const pending = pendingCalendarSaves.get(key);
   if (!pending) return;
@@ -2706,7 +2697,9 @@ async function flushCalendarSave(key) {
   editor._lastScheduledValue = pending.note;
   const previous = activeCalendarSaves.get(key);
   const save = (previous || Promise.resolve()).catch(() => {}).then(() =>
-    saveCalendar(pending.year, pending.month, pending.day, pending.note));
+    editor._occurrence
+      ? saveScheduledNote(editor._occurrence, pending.note)
+      : saveCalendar(pending.year, pending.month, pending.day, pending.note));
   activeCalendarSaves.set(key, save);
   try {
     await save;
@@ -2722,7 +2715,7 @@ async function flushCalendarSave(key) {
   }
 }
 
-function createDayNoteEditor(note, year, month, day, dayElement) {
+function createDayNoteEditor(note, year, month, day, dayElement, occurrence, sample) {
   const editor = document.createElement('div');
   editor.className = 'day-note-editor';
   editor.contentEditable = 'true';
@@ -2732,7 +2725,14 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
   editor.setAttribute('aria-label', 'Day note');
   editor._dirty = false;
 
-  if (note) renderStoredDayNote(editor, note);
+  if (occurrence) {
+    editor.classList.add('libraryOccurrence');
+    editor.setAttribute('aria-label', 'Scheduled note for this date');
+    editor._occurrence = occurrence;
+    editor.replaceChildren(...sample.cloneNode(true).childNodes);
+  } else if (note) {
+    renderStoredDayNote(editor, note);
+  }
   editor._lastScheduledValue = note;
 
   const rememberCaret = () => {
@@ -2744,6 +2744,11 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
 
   editor.addEventListener('focus', rememberCaret);
   editor.addEventListener('keydown', event => {
+    if (occurrence && event.target.matches('.day-note-tick') && [' ', 'Enter'].includes(event.key)) {
+      event.preventDefault();
+      event.target.click();
+      return;
+    }
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       const selection = window.getSelection();
@@ -2831,7 +2836,7 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
   });
 
   editor.addEventListener('blur', () => {
-    void flushCalendarSave(calendarSaveKey(year, month, day));
+    void flushCalendarSave(calendarSaveKey(year, month, occurrence?.field ?? day));
   });
 
   editor.addEventListener('click', event => {
@@ -2845,6 +2850,7 @@ function createDayNoteEditor(note, year, month, day, dayElement) {
     tick.setAttribute('aria-checked', String(!checked));
     editor._dirty = true;
     updateDayNoteState(editor, year, month, day, dayElement);
+    if (occurrence) void flushCalendarSave(calendarSaveKey(year, month, occurrence.field));
   });
 
   return editor;
