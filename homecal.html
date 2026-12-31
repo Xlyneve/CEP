@@ -2127,12 +2127,17 @@ if (homeEmbedToday && i === selectedDay) {
 
     visibleMonth.days.push({ day, number: i });
 
-    const insertTick = () => insertTickAtCaret(editor, year, month + 1, i, day);
+    // A date can contain both a daily note and several scheduled notes.
+    const targetEditor = () => day.contains(day._lastEditor) ? day._lastEditor : editor;
+    const insertTick = () => insertTickAtCaret(targetEditor(), year, month + 1, i, day);
     attachHoliday(day, dateNumber, notes['holiday' + i], async label => {
       await recordStore.change(docRef, { ['holiday' + i]: label }, { create:true });
       notes['holiday' + i] = label;
     }, `${i} ${months[month]} ${year}`);
-    dateNumber.addEventListener('pointerdown', editor._rememberCaret);
+    dateNumber.addEventListener('pointerdown', () => targetEditor()._rememberCaret());
+    dateNumber.addEventListener('mousedown', event => {
+      if (event.button === 0 && !event.shiftKey && document.activeElement === targetEditor()) event.preventDefault();
+    });
     dateNumber.addEventListener('click', insertTick);
     dateNumber.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -2434,7 +2439,13 @@ function renderOccurrences() {
   const renderedNotes = new Map();
   const { year, month, days, notes, ref } = visibleMonth;
   days.forEach(({ day, number }) => {
-    day.querySelectorAll('.libraryOccurrence').forEach(element => element.remove());
+    const active = day.contains(document.activeElement) ? document.activeElement : null;
+    const focusedField = active?._occurrence?.field;
+    const offset = focusedField ? getCaretOffset(active) : null;
+    day.querySelectorAll('.libraryOccurrence').forEach(element => {
+      const wrapper = element.closest('.homecal-font-wrap');
+      (wrapper || element).remove();
+    });
     if (!templates.size) return;
     const date = new Date(year, month, number);
     for (const [id, versions] of templates) {
@@ -2465,6 +2476,19 @@ function renderOccurrences() {
       }
       row.querySelectorAll('.day-note-tick').forEach(tick => { tick.tabIndex = 0; });
       day.append(row);
+      if (field === focusedField) {
+        // The embedded font helper moves new editors into wrappers on the
+        // next frame. Wrap before restoring focus so the range stays attached.
+        if (homeEmbedToday) {
+          const wrap = document.createElement('div');
+          wrap.className = 'homecal-font-wrap';
+          row.before(wrap);
+          wrap.append(row);
+        }
+        row.focus({ preventScroll: true });
+        setCaretOffset(row, offset);
+        row._rememberCaret();
+      }
     }
   });
 }
@@ -2799,7 +2823,10 @@ function createDayNoteEditor(note, year, month, day, dayElement, occurrence, sam
   };
 
   editor._rememberCaret = rememberCaret;
-  editor.addEventListener('focus', rememberCaret);
+  editor.addEventListener('focus', () => {
+    dayElement._lastEditor = editor;
+    rememberCaret();
+  });
   editor.addEventListener('focusout', rememberCaret);
   editor.addEventListener('keydown', event => {
     if (occurrence && event.target.matches('.day-note-tick') && [' ', 'Enter'].includes(event.key)) {
@@ -2935,6 +2962,7 @@ function insertTickAtCaret(editor, year, month, day, dayElement) {
   tick.contentEditable = 'false';
   tick.setAttribute('role', 'checkbox');
   tick.setAttribute('aria-checked', 'false');
+  if (editor._occurrence) tick.tabIndex = 0;
   const trailingSpace = document.createTextNode(' ');
   fragment.append(tick, trailingSpace);
 
