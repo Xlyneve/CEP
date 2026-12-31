@@ -10,7 +10,17 @@
     } catch {}
     return null;
   };
-  if (window.top === window && (new URLSearchParams(location.search).get("view") === "window" || window.name === "xlyneveMiniNotepad")) {
+  const windowView = document.documentElement.classList.contains("notepad-window");
+  const picker = document.getElementById("notePicker");
+  const status = document.getElementById("saveStatus");
+  if (windowView) {
+    picker.hidden = false;
+    status.hidden = false;
+    picker.addEventListener("change", () => {
+      const field = notesElement.querySelectorAll(".notepad")[picker.selectedIndex];
+      field?.focus();
+      field?.closest(".note-card").scrollIntoView({ block: "start" });
+    });
     let sizeTimer;
     const rememberWindowSize = () => {
       if (innerWidth < 180 || innerHeight < 160) return;
@@ -62,8 +72,10 @@
     window.clearTimeout(saveTimer);
     try {
       localStorage.setItem(storageKey, JSON.stringify(notes));
+      if (windowView) status.textContent = "Saved";
       return true;
     } catch {
+      if (windowView) status.textContent = "Not saved";
       // Keep every pad usable when storage is unavailable.
       return false;
     }
@@ -85,7 +97,7 @@
   const larger = document.getElementById("largerText");
   const minSize = 6;
   const maxSize = 24;
-  let fontSize = 10;
+  let fontSize = windowView ? 16 : 10;
   try {
     const saved = Number(localStorage.getItem(fontKey));
     if (Number.isInteger(saved) && saved >= minSize && saved <= maxSize) fontSize = saved;
@@ -93,6 +105,12 @@
 
   function applyFontSize(textarea) {
     textarea.style.setProperty("font-size", fontSize + "px", "important");
+  }
+
+  if (windowView) {
+    smaller.textContent = "A−";
+    larger.textContent = "A+";
+    status.textContent = "Saved";
   }
 
   function updateFontButtons() {
@@ -117,7 +135,12 @@
   larger.addEventListener("click", () => changeFontSize(1));
   updateFontButtons();
 
+  function noteTitle(note) {
+    return note.value.trim().split("\n")[0].slice(0, 32) || "Untitled";
+  }
+
   function render(focusLast) {
+    if (windowView) picker.replaceChildren();
     notesElement.replaceChildren();
 
     notes.forEach((note, index) => {
@@ -128,19 +151,30 @@
       textarea.className = "notepad";
       applyFontSize(textarea);
       textarea.value = note.value;
-      textarea.placeholder = "freely type anything...";
+      textarea.placeholder = windowView ? "Start typing…" : "freely type anything...";
+      let option;
+      if (windowView) {
+        option = new Option(noteTitle(note), note.id);
+        picker.add(option);
+        textarea.addEventListener("focus", () => { picker.value = note.id; });
+      }
       textarea.setAttribute("aria-label", `Note ${index + 1}`);
       textarea.addEventListener("input", () => {
         note.value = textarea.value;
+        if (windowView) {
+          option.text = noteTitle(note);
+          status.textContent = "Saving…";
+        }
         resizeNote(textarea);
         window.clearTimeout(saveTimer);
         saveTimer = window.setTimeout(save, 180);
       });
       textarea.addEventListener("blur", () => {
         window.setTimeout(() => {
-          if (note.value.trim() || notes.length === 1) return;
+          if (note.value.trim() || notes.length === 1 || (windowView && !card.isConnected)) return;
           notes = notes.filter((item) => item.id !== note.id);
           card.remove();
+          option?.remove();
           save();
         }, 80);
       });
@@ -150,7 +184,8 @@
       stamp.dateTime = note.createdAt;
       stamp.textContent = formatStamp(note.createdAt);
 
-      card.append(textarea, stamp);
+      if (windowView) card.append(stamp, textarea);
+      else card.append(textarea, stamp);
       notesElement.append(card);
       resizeNote(textarea);
     });
@@ -159,6 +194,7 @@
       ? notesElement.querySelector(".note-card:last-child .notepad")
       : notesElement.querySelector(".notepad");
     target?.focus();
+    if (windowView && !focusLast) notesElement.scrollTop = 0;
     if (focusLast) target?.closest(".note-card")?.scrollIntoView({ behavior: "smooth", block: "end" });
   }
 
@@ -267,6 +303,8 @@
   if (window.ResizeObserver) new ResizeObserver(resizeNotes).observe(notesElement);
   else window.addEventListener("resize", resizeNotes);
 
-  window.addEventListener("pagehide", save);
+  window.addEventListener("pagehide", () => {
+    if (!windowView || status.textContent !== "Saved") save();
+  });
   render(false);
 })();
