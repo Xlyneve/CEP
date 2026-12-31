@@ -118,6 +118,25 @@
     const theme=document.documentElement.dataset.xlyneveColorTheme||'original';
     const saved=entry.sourceCardAppearance;
     const surface=card.querySelector('.cep-source-surface,.cep-source-chat,.cep-source-form')||card;
+    // Quick pins have no captured appearance. Resolve the live notebook
+    // record just as Notes.html does, including subsequent swatch changes.
+    if(entry.file?.toLowerCase()==='notes.html'){
+      const note=entry.record?.data||{};
+      const colour=window.getCepNoteColor?.({...note,color:note.color||entry.cardColour});
+      if(colour){
+        for(const target of new Set([card,surface])){
+          target.dataset.sharedPaletteColor='true';
+          target.dataset.cepThemeColorIndex=String(colour.paletteIndex);
+          target.style.setProperty('--card-solid',colour.solid);
+          target.style.setProperty('--card-glass',colour.solid);
+          target.style.setProperty('--card-ink',colour.ink);
+          target.style.setProperty('--card-outline',colour.outline||colour.solid);
+          target.style.setProperty('background',colour.solid,'important');
+          target.style.setProperty('color',colour.ink,'important');
+        }
+        return;
+      }
+    }
     // Older pins stored colour in entry.appearance or a per-theme local cache.
     const legacy=(!saved || saved.theme!==theme)?legacySourceAppearance(entry,key,theme):null;
     if(legacy){
