@@ -13,6 +13,7 @@ const results = document.getElementById('allergyResults');
 const trigger = document.getElementById('allergyButton');
 const entries = [];
 let index;
+const cardMatches = new WeakMap();
 let selected;
 let lookup;
 
@@ -89,10 +90,16 @@ export function flagCard(card) {
   if (!entries.length || !index) return;
   const name = card.querySelector('.med-name');
   if (!name) return;
-  const medicines = index.identifyCard(name.textContent);
+  const title = name.textContent;
+  let match = cardMatches.get(card);
+  if (!match || match.title !== title) {
+    match = { title, medicines: index.identifyCard(title) };
+    cardMatches.set(card, match);
+  }
+  const medicines = match.medicines;
   const warnings = medicines.flatMap(item => entries.map(allergy => assess(allergy, item)).filter(Boolean));
   for (const entry of entries) {
-    if (entry.item.unverified && name.textContent.toLowerCase().includes(entry.label.toLowerCase())) {
+    if (entry.item.unverified && title.toLowerCase().includes(entry.label.toLowerCase())) {
       warnings.push({level:'Review', allergy:entry.label, reason:'Unverified medicine name. Check the ingredients manually.'});
     }
   }

@@ -1230,12 +1230,39 @@
       #allergyDialog a { color:#00588a; text-decoration:underline; margin-right:10px; }
       #allergyDialog .allergy-questions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:8px; }
       #allergyMatches { display:grid; gap:4px; max-height:210px; overflow:auto; }
-      #allergyMatches button { text-align:left; }
+      #allergyMatches button { text-align:left; overflow-wrap:anywhere; min-width:0; }
+      #allergyDialog .allergy-body { min-height:0; overflow-wrap:anywhere; }
+      #allergyDialog .allergy-questions label { min-width:0; }
+      #allergyDialog .allergy-entry > div { min-width:0; }
+      #allergyDialog .allergy-entry button { flex-shrink:0; }
+      #allergyDialog input, #allergyDialog select { font-size:16px; }
+      #cardContainer .med-card { overflow-wrap:anywhere; }
+      #cardContainer .med-card-main { min-width:0; }
+      #cardContainer .med-card :is(.med-card-tag-btn, .med-card-bottom-actions button) {
+        backdrop-filter:none;
+        -webkit-backdrop-filter:none;
+      }
+      @media (max-width:600px) {
+        #medTools { grid-template-columns:auto minmax(0,1fr) auto !important; }
+        #medTools #expandMeds { justify-self:start; }
+        #medTools #medHistory { min-width:0; }
+        #medTools { backdrop-filter:none; -webkit-backdrop-filter:none; }
+        #cardContainer .med-card { scroll-margin-top:170px; }
+        #cardContainer .mini-treatment-table { table-layout:fixed; }
+        #cardContainer .mini-treatment-table :is(th,td) { padding:6px !important; }
+        #allergyDialog .allergy-body { padding:12px; }
+        #allergyDialog header { padding:10px 12px; }
+        #allergyDialog header button { padding:8px; }
+        #allergyTitle { font-size:1rem; }
+      }
       #allergyChoice, .allergy-entry { background:#e2eef9; padding:12px; border-radius:12px; }
       .allergy-entry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px; overflow-wrap:anywhere; }
       #allergyError { color:#921c2e; }
       #allergyResults { scroll-margin:12px; }
       #allergyResults article { border-bottom:1px solid #b8c8d7; padding:10px 0; }
+      @supports (content-visibility:auto) {
+        #allergyResults article { content-visibility:auto; contain-intrinsic-size:auto 120px; }
+      }
       #allergyResults p { margin:6px 0; }
       #cardContainer .antibiotic-family {
         display:inline-block; border-radius:8px; padding:4px 8px; margin:3px 0;
@@ -1278,7 +1305,7 @@
         if (allergyButton.disabled) return;
         allergyButton.disabled = true;
         try {
-          allergyPanel ??= await import("./allergy-panel.js?v=3");
+          allergyPanel ??= await import("./allergy-panel.js?v=4");
           await allergyPanel.openAllergyPanel();
         } catch {
           document.getElementById("medicationStatus").textContent = "Could not open the allergy checker. Try again.";
@@ -1369,6 +1396,7 @@
         medicationRows.sort(compareMedications);
       }
 
+      const medicationCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
       function compareMedications(a,b) {
           const nameA = String(a.medication || "")
             .replace(/<[^>]*>/g, "")
@@ -1377,10 +1405,7 @@
             .replace(/<[^>]*>/g, "")
             .trim();
 
-          return nameA.localeCompare(nameB, undefined, {
-            sensitivity: "base",
-            numeric: true,
-          });
+          return medicationCollator.compare(nameA, nameB);
       }
 
       function addRow() {
@@ -1527,7 +1552,7 @@
         title.after(headings);
       }
 
-      function renderCards(rowsData) {
+      function renderCards(rowsData, changedIndex = null) {
         refreshMedicationTagOptions();
 
         const container = document.getElementById("cardContainer");
@@ -1536,7 +1561,8 @@
         const tagHtml = buildMedicationTagOptions();
         if (options.innerHTML !== tagHtml) options.innerHTML = tagHtml;
 
-        rowsData.forEach((rowData, index) => {
+        const previous = changedIndex === null ? null : container.children[changedIndex];
+        const renderCard = (rowData, index) => {
           const card = document.createElement("div");
           card.className = "med-card";
           card.dataset.index = index;
@@ -1707,11 +1733,21 @@ ${
           setupCardLongPress(card, index);
           labelAntibiotics(card);
           allergyPanel?.flagCard(card);
+          if (cardEditable) attachCardEditors(card);
           fragment.appendChild(card);
-        });
+        };
 
-        container.replaceChildren(fragment);
-        attachCardEditors();
+        if (previous) {
+          renderCard(rowsData[changedIndex], changedIndex);
+          const selected = container.querySelector(".med-card.selected");
+          if (selected && Number(selected.dataset.index) !== selectedCardIndex) {
+            selected.classList.remove("selected");
+          }
+          previous.replaceWith(fragment);
+        } else {
+          rowsData.forEach(renderCard);
+          container.replaceChildren(fragment);
+        }
         applySearchFilter();
       }
 
@@ -1774,13 +1810,14 @@ ${
 
         medicationRows[index].isEditing = true;
         selectedCardIndex = index;
-        renderCards(medicationRows);
+        renderCards(medicationRows, index);
       }
 
       async function saveSingleCard(index) {
         if (!medicationRows[index]) return;
 
         const sorted = [...medicationRows].sort(compareMedications);
+        const orderChanged = sorted.some((row, i) => row !== medicationRows[i]);
         if (!await saveTableToFirebase(sorted)) return;
         medicationRows[index].isEditing = false;
         medicationRows[index].isNew = false;
@@ -1788,7 +1825,7 @@ ${
         medicationRows = sorted;
         selectedCardIndex = null;
         editSnapshots = {};
-        renderCards(medicationRows);
+        renderCards(medicationRows, orderChanged ? null : index);
       }
 
       function cancelSingleCardEdit(index) {
@@ -1829,13 +1866,12 @@ ${
           medicationRows[index].isEditing = false;
         }
 
-        renderCards(medicationRows);
+        renderCards(medicationRows, index);
       }
 
-      function attachCardEditors() {
-        const editableFields = document.querySelectorAll(
-          '.med-card [contenteditable="true"]',
-        );
+      function attachCardEditors(card) {
+        // Editing cards stay visible. Rebuild their search text when the edit ends.
+        const editableFields = card.querySelectorAll('[contenteditable="true"]');
 
         editableFields.forEach((field) => {
           field.addEventListener("mousedown", function (e) {
@@ -1860,11 +1896,7 @@ ${
               allergyPanel?.flagCard(card);
             }
 
-            card.dataset.search = buildSearchBlob(medicationRows[index]);
-
-            if (currentSearchTerm.trim()) {
-              applySearchFilter();
-            }
+            // Editing cards stay visible. Their search text is rebuilt on save or cancel.
           });
 
           field.addEventListener("keydown", function (e) {
@@ -1875,7 +1907,7 @@ ${
           });
         });
 
-        const tableCells = document.querySelectorAll(".mini-treatment-table td, .mini-treatment-table th");
+        const tableCells = card.querySelectorAll(".mini-treatment-table td, .mini-treatment-table th");
 
         tableCells.forEach((cell) => {
           const editable = !cell.closest(".table-column-headings") &&
@@ -1890,7 +1922,8 @@ ${
             e.stopPropagation();
           });
 
-          cell.addEventListener("input", function () {
+          cell.addEventListener("input", function (event) {
+            event.stopPropagation();
             const card = this.closest(".med-card");
             if (!card) return;
 
@@ -1902,11 +1935,7 @@ ${
             if (!medicationRows[index] || !sectionContent || !key) return;
             medicationRows[index][key] = sectionContent.innerHTML.trim();
 
-            card.dataset.search = buildSearchBlob(medicationRows[index]);
-
-            if (currentSearchTerm.trim()) {
-              applySearchFilter();
-            }
+            // Editing cards stay visible. Their search text is rebuilt on save or cancel.
           });
 
           cell.addEventListener("keydown", function (e) {
@@ -2058,7 +2087,7 @@ ${
           card.classList.add("tag-editor-open");
           return;
         }
-        renderCards(medicationRows);
+        renderCards(medicationRows, index);
       }
 
       function handleMedicationTagKeydown(event, index) {
@@ -2077,14 +2106,10 @@ ${
       }
 
       function selectCard(index) {
+        if (selectedCardIndex === index) return;
+        getMedicationCard(selectedCardIndex)?.classList.remove("selected");
         selectedCardIndex = index;
-
-        document.querySelectorAll(".med-card").forEach((card) => {
-          card.classList.remove("selected");
-        });
-
-        const selected = document.querySelector(`.med-card[data-index="${index}"]`);
-        if (selected) selected.classList.add("selected");
+        getMedicationCard(index)?.classList.add("selected");
       }
 
       function toggleCardBold(index) {
@@ -2194,7 +2219,7 @@ ${
             `;
         }
 
-        renderCards(medicationRows);
+        renderCards(medicationRows, index);
       }
 
       function deleteTreatmentTable(index, fieldName) {
@@ -2225,7 +2250,7 @@ ${
         }
 
         medicationRows[index][fieldName] = wrapper.innerHTML;
-        renderCards(medicationRows);
+        renderCards(medicationRows, index);
       }
 
       function removeEntireTreatmentTable(index, fieldName) {
@@ -2236,7 +2261,7 @@ ${
         if (!table) return;
         table.remove();
         medicationRows[index][fieldName] = wrapper.innerHTML;
-        renderCards(medicationRows);
+        renderCards(medicationRows, index);
       }
 
       function insertLineBreakAtCursor() {
@@ -2609,7 +2634,7 @@ ${
       searchInput.addEventListener("input", () => {
         clearTimeout(searchDebounceTimer);
         currentSearchTerm = searchInput.value;
-        searchDebounceTimer = setTimeout(applySearchFilter, 90);
+        searchDebounceTimer = setTimeout(applySearchFilter, 60);
       });
       currentSearchTerm = searchInput.value;
       openPrescribing().catch(error => {
