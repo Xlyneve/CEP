@@ -2132,6 +2132,7 @@ if (homeEmbedToday && i === selectedDay) {
       await recordStore.change(docRef, { ['holiday' + i]: label }, { create:true });
       notes['holiday' + i] = label;
     }, `${i} ${months[month]} ${year}`);
+    dateNumber.addEventListener('pointerdown', editor._rememberCaret);
     dateNumber.addEventListener('click', insertTick);
     dateNumber.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -2707,33 +2708,6 @@ function getTickImmediatelyBeforeCaret(editor) {
     : null;
 }
 
-function getNodeBesideRange(range, editor, direction) {
-  let node = range.startContainer;
-  const offset = range.startOffset;
-
-  if (node.nodeType === Node.TEXT_NODE) {
-    if (direction === 'before' && offset > 0) return { text: node.nodeValue[offset - 1] };
-    if (direction === 'after' && offset < node.nodeValue.length) return { text: node.nodeValue[offset] };
-  } else {
-    const child = node.childNodes[offset + (direction === 'before' ? -1 : 0)];
-    if (child) return child;
-  }
-
-  while (node !== editor) {
-    const sibling = direction === 'before' ? node.previousSibling : node.nextSibling;
-    if (sibling) return sibling;
-    node = node.parentNode;
-  }
-  return null;
-}
-
-function boundaryStartsNewLine(range, editor, direction) {
-  const beside = getNodeBesideRange(range, editor, direction);
-  if (!beside) return true;
-  if (beside.text !== undefined) return beside.text === '\n';
-  return beside.nodeName === 'BR' || beside.nodeName === 'DIV' || beside.nodeName === 'P';
-}
-
 const pendingCalendarSaves = new Map();
 const activeCalendarSaves = new Map();
 document.addEventListener('visibilitychange', () => {
@@ -2819,12 +2793,14 @@ function createDayNoteEditor(note, year, month, day, dayElement, occurrence, sam
 
   const rememberCaret = () => {
     const selection = window.getSelection();
-    if (selection.rangeCount && editor.contains(selection.focusNode)) {
+    if (selection.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
       editor._lastCaretRange = selection.getRangeAt(0).cloneRange();
     }
   };
 
+  editor._rememberCaret = rememberCaret;
   editor.addEventListener('focus', rememberCaret);
+  editor.addEventListener('focusout', rememberCaret);
   editor.addEventListener('keydown', event => {
     if (occurrence && event.target.matches('.day-note-tick') && [' ', 'Enter'].includes(event.key)) {
       event.preventDefault();
@@ -2952,11 +2928,7 @@ function insertTickAtCaret(editor, year, month, day, dayElement) {
   }
   range.deleteContents();
 
-  const needsLeadingNewline = !boundaryStartsNewLine(range, editor, 'before');
-  const needsTrailingNewline = !boundaryStartsNewLine(range, editor, 'after');
   const fragment = document.createDocumentFragment();
-  if (needsLeadingNewline) fragment.appendChild(document.createElement('br'));
-
   const tick = document.createElement('span');
   tick.className = 'day-note-tick';
   tick.textContent = '☐';
@@ -2965,10 +2937,10 @@ function insertTickAtCaret(editor, year, month, day, dayElement) {
   tick.setAttribute('aria-checked', 'false');
   const trailingSpace = document.createTextNode(' ');
   fragment.append(tick, trailingSpace);
-  if (needsTrailingNewline) fragment.appendChild(document.createElement('br'));
+
 
   range.insertNode(fragment);
-  range.setStartAfter(trailingSpace);
+  range.setStart(trailingSpace, 1);
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
