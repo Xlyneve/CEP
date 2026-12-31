@@ -2538,6 +2538,7 @@ function getStoredDayNoteText(note) {
 
 function getDayNoteStorageValue(editor) {
   const clone = editor.cloneNode(true);
+  clone.querySelectorAll('br[data-caret-pad]').forEach(pad => pad.remove());
   clone.querySelectorAll('.day-note-tick').forEach(tick => {
     tick.replaceWith(document.createTextNode(tick.classList.contains('checked') ? '✔' : '☐'));
   });
@@ -2843,6 +2844,17 @@ function createDayNoteEditor(note, year, month, day, dayElement, occurrence, sam
       range.deleteContents();
       const lineBreak = document.createElement('br');
       range.insertNode(lineBreak);
+      // A terminal BR alone leaves the browser caret on the previous line.
+      // Provide a final empty line for editing only, never for storage.
+      const tail = document.createRange();
+      tail.selectNodeContents(editor);
+      tail.setStartAfter(lineBreak);
+      const rest = tail.cloneContents();
+      if (!rest.textContent && !rest.querySelector('br')) {
+        const pad = document.createElement('br');
+        pad.dataset.caretPad = '';
+        lineBreak.after(pad);
+      }
       range.setStartAfter(lineBreak);
       range.collapse(true);
       selection.removeAllRanges();
@@ -2968,6 +2980,9 @@ function insertTickAtCaret(editor, year, month, day, dayElement) {
 
 
   range.insertNode(fragment);
+  if (trailingSpace.nextSibling?.matches?.('br[data-caret-pad]')) {
+    trailingSpace.nextSibling.remove();
+  }
   range.setStart(trailingSpace, 1);
   range.collapse(true);
   selection.removeAllRanges();
