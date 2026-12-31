@@ -1652,6 +1652,66 @@ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:
     class="glass-input"
 />
 
+<button id="openLibrary">Note Library</button>
+<style>
+#library {
+  width: min(480px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  background: #fff8f7;
+  color: #36272e;
+  border: none;
+  border-radius: 18px;
+  padding: 20px;
+  font: 14px system-ui;
+}
+#library::backdrop { background: #301c334d; }
+#library button, #library input[type=date] {
+  border: 1px solid #d4bfc9;
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+#library header, #library footer, #library fieldset, #libraryDates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+#library header { justify-content: space-between; }
+#library fieldset { border: none; padding: 0; }
+#library legend { padding: 0 0 6px; }
+#library fieldset label { cursor: pointer; }
+#library fieldset input { accent-color: #895169; }
+html.theme-homecal #library #libraryBody {
+  min-height: 85px;
+  padding: 10px !important;
+  background: white !important;
+  border: 1px solid #d4bfc9 !important;
+  border-radius: 8px;
+  font-size: 15px;
+}
+#libraryBody:empty::before { content: 'Write a note…'; color: #796975; }
+#libraryList button { display: block; width: 100%; text-align: left; margin: 6px 0; overflow-wrap: anywhere; }
+#openLibrary { white-space: nowrap; }
+#calendar .date-number { padding-right: 18px; }
+#libraryPreview { display: block; padding: 8px 0; }
+#library #saveTemplate { background: #dfc0cf; }
+#calendar .day { min-width: 0; }
+html.theme-homecal #calendar .libraryOccurrence { border-top: 1px solid #ad839966 !important; margin-top: 6px !important; padding-top: 4px !important; }
+.libraryOccurrence button, .saveToLibrary {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 3px;
+  font-size: 12px;
+}
+.saveToLibrary { position: absolute; right: 5px; top: 5px; }
+.libraryOccurrence button { float: right; }
+</style>
 <style>
 .glass-input {
     background: transparent;       /* fully see-through */
@@ -1783,11 +1843,41 @@ html:root:root:root:root:root:root:root:root:root:root:root:root:root:root:root:
   });
 })();
 </script>
+<dialog id="library">
+  <header><strong>Note Library</strong><button id="closeLibrary">Close</button></header>
+  <section id="libraryList"></section>
+  <form id="libraryForm" hidden>
+    <div id="libraryBody" class="day-note-editor" role="textbox" aria-label="Note" contenteditable="true"></div>
+    <footer>
+      <button type="button" data-format="bold"><b>B</b></button>
+      <button type="button" data-format="underline"><u>U</u></button>
+      <button type="button" data-format="insertText">☐ Checkbox</button>
+    </footer>
+    <fieldset id="libraryDays"><legend>Repeat on</legend></fieldset>
+    <fieldset id="libraryWeeks"><legend>Week of each weekday · leave blank for every week</legend></fieldset>
+    <footer>
+      <label>From <input type="date" id="libraryStart"></label>
+      <label>Until <input type="date" id="libraryEnd"></label>
+    </footer>
+    <footer>
+      <label>Individual dates <input type="date" id="libraryDate"></label>
+      <button type="button" id="addLibraryDate">Add date</button>
+    </footer>
+    <div id="libraryDates"></div>
+    <output id="libraryPreview"></output>
+    <footer>
+      <button id="saveTemplate">Save note</button>
+      <button type="button" id="backToLibrary">Back</button>
+      <button type="button" id="deleteTemplate">Delete</button>
+    </footer>
+  </form>
+  <div role="alert" id="libraryError"></div>
+</dialog>
 <script type="module">
 import { attachHoliday } from "./homecal-holidays.js?v=2";
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, doc, setDoc, getDoc, collection, getDocs, onSnapshot,
+  getFirestore, doc, setDoc, deleteDoc, getDoc, collection, getDocs, onSnapshot,
   query, where, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -1929,6 +2019,7 @@ async function loadCalendar(scrollToday = true) {
   if (request !== calendarViewRequest) return;
   if (snap.exists()) notes = snap.data();
 
+  visibleMonth = { year, month, days: [], notes, ref: docRef };
   // Blank days before first day
   for (let i = 1; !homeEmbedToday && i < firstDay; i++) {
     const empty = document.createElement('div');
@@ -1965,6 +2056,13 @@ if (noteText.trim()) {
     const editor = createDayNoteEditor(note, year, month + 1, i, day);
     day.appendChild(editor);
 
+    const copy = libraryButton('＋', () => editTemplate(undefined, getDayNoteStorageValue(editor)));
+    copy.className = 'saveToLibrary';
+    copy.title = 'Save day note to library';
+    copy.setAttribute('aria-label', copy.title);
+    if (!homeEmbedToday) day.append(copy);
+    visibleMonth.days.push({ day, number: i });
+
     const insertTick = () => insertTickAtCaret(editor, year, month + 1, i, day);
     attachHoliday(day, dateNumber, notes['holiday' + i], async label => {
       await recordStore.change(docRef, { ['holiday' + i]: label }, { create:true });
@@ -1984,6 +2082,7 @@ if (noteText.trim()) {
 
     calendarEl.appendChild(day);
   }
+  renderOccurrences();
 autoResizeAllDayTextareas();
 
 if (homeEmbedToday) {
@@ -2048,6 +2147,263 @@ function getDayNoteText(editor) {
 }
 
 const RICH_DAY_NOTE_PREFIX = '__HOME_CAL_RICH_V1__';
+
+const library = document.getElementById('library');
+const libraryField = id => library.querySelector('#' + id);
+const libraryForm = libraryField('libraryForm');
+const libraryBody = libraryField('libraryBody');
+const libraryList = libraryField('libraryList');
+const libraryRef = collection(db, 'calendarLibrary');
+const templates = new Map();
+let editingTemplate;
+let selectedDates = [];
+let visibleMonth;
+document.getElementById('openLibrary').disabled = true;
+
+function dateKey(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(number => String(number).padStart(2, '0')).join('-');
+}
+
+function matchesSchedule(schedule, date) {
+  const key = dateKey(date);
+  if (schedule.dates.includes(key)) return true;
+  return (!schedule.start || key >= schedule.start) &&
+    (!schedule.end || key <= schedule.end) &&
+    schedule.days.includes(date.getDay()) &&
+    (!schedule.weeks.length || schedule.weeks.includes(Math.ceil(date.getDate() / 7)));
+}
+
+function scheduledNote(versions, date) {
+  const key = dateKey(date);
+  const version = versions.findLast(item => item.effective <= key);
+  return version && matchesSchedule(version, date) ? version.note : '';
+}
+
+function libraryButton(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.onclick = action;
+  return button;
+}
+
+function showLibraryList() {
+  libraryForm.hidden = true;
+  libraryList.hidden = false;
+  libraryField('libraryError').textContent = '';
+  libraryList.replaceChildren(libraryButton('＋ New note', () => editTemplate()));
+  for (const [id, versions] of templates) {
+    const title = getStoredDayNoteText(versions.at(-1).note).trim().slice(0, 80);
+    libraryList.append(libraryButton(title, () => editTemplate(id)));
+  }
+}
+
+document.getElementById('openLibrary').onclick = () => {
+  showLibraryList();
+  library.showModal();
+};
+libraryField('closeLibrary').onclick = () => library.close();
+libraryField('backToLibrary').onclick = showLibraryList;
+
+function addChoices(id, labels, first) {
+  labels.forEach((name, index) => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = (index + first) % 7;
+    label.append(input, name);
+    libraryField(id).append(label);
+  });
+}
+addChoices('libraryDays', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 1);
+addChoices('libraryWeeks', ['1st', '2nd', '3rd', '4th', '5th'], 1);
+
+function editTemplate(id, copy = '') {
+  if (!library.open) library.showModal();
+  editingTemplate = id;
+  const saved = templates.get(id)?.at(-1);
+  libraryList.hidden = true;
+  libraryForm.hidden = false;
+  libraryField('libraryError').textContent = '';
+  libraryField('deleteTemplate').hidden = !id;
+  libraryForm.reset();
+  libraryField('libraryDate').value = '';
+  renderStoredDayNote(libraryBody, saved?.note ?? copy);
+  libraryField('libraryStart').value = saved?.start || '';
+  libraryField('libraryEnd').value = saved?.end || '';
+  selectedDates = [...(saved?.dates || [])];
+  for (const key of ['days', 'weeks']) {
+    const group = libraryField(key === 'days' ? 'libraryDays' : 'libraryWeeks');
+    for (const input of group.querySelectorAll('input')) {
+      input.checked = saved?.[key].includes(Number(input.value)) || false;
+    }
+  }
+  updatePreview();
+  libraryBody.focus();
+}
+
+for (const button of library.querySelectorAll('[data-format]')) {
+  button.onmousedown = event => event.preventDefault();
+  button.onclick = () => {
+    libraryBody.focus();
+    document.execCommand(button.dataset.format, false, '☐');
+  };
+}
+
+function readSchedule() {
+  const choices = id => Array.from(libraryField(id).querySelectorAll(':checked'), input => Number(input.value));
+  return {
+    days: choices('libraryDays'),
+    weeks: choices('libraryWeeks'),
+    start: libraryField('libraryStart').value,
+    end: libraryField('libraryEnd').value,
+    dates: selectedDates
+  };
+}
+
+function updatePreview() {
+  const schedule = readSchedule();
+  const pendingDate = libraryField('libraryDate').value;
+  if (pendingDate) schedule.dates = [...selectedDates, pendingDate];
+  const dates = libraryField('libraryDates');
+  dates.replaceChildren();
+  for (const key of selectedDates) {
+    dates.append(libraryButton(key + ' ×', () => {
+      selectedDates = selectedDates.filter(value => value !== key);
+      updatePreview();
+    }));
+  }
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+  const matches = [];
+  const today = dateKey(new Date());
+  for (let day = 1; day <= getDaysInMonth(month, year); day++) {
+    const date = new Date(year, month, day);
+    if (editingTemplate && dateKey(date) < today) continue;
+    if (matchesSchedule(schedule, date)) matches.push(getDayName(year, month, day) + ' ' + day);
+  }
+  libraryField('libraryPreview').textContent =
+    (editingTemplate ? 'From today · ' : '') + months[month] + ' ' + year + ' · ' +
+    (matches.join(', ') || 'No matching dates');
+}
+
+libraryForm.oninput = event => {
+  if (event.target !== libraryBody) updatePreview();
+};
+libraryField('addLibraryDate').onclick = () => {
+  const input = libraryField('libraryDate');
+  if (input.value && !selectedDates.includes(input.value)) selectedDates.push(input.value);
+  input.value = '';
+  selectedDates.sort();
+  updatePreview();
+};
+
+libraryForm.onsubmit = async event => {
+  event.preventDefault();
+  if (libraryField('libraryDate').value) libraryField('addLibraryDate').click();
+  const schedule = readSchedule();
+  const error = libraryField('libraryError');
+  if (!getDayNoteText(libraryBody).trim()) {
+    error.textContent = 'Enter a note.';
+    return;
+  }
+  if (schedule.end && schedule.start > schedule.end) {
+    error.textContent = 'Choose an end date on or after the start date.';
+    return;
+  }
+  const ref = editingTemplate ? doc(libraryRef, editingTemplate) : doc(libraryRef);
+  const effective = editingTemplate ? dateKey(new Date()) : '';
+  const versions = (templates.get(ref.id) || []).filter(item => item.effective < effective);
+  versions.push({ ...schedule, effective, note: getDayNoteStorageValue(libraryBody).replace(/[✔☑]/g, '☐') });
+  library.inert = true;
+  try {
+    await setDoc(ref, { versions });
+    library.close();
+  } catch {
+    error.textContent = 'Could not save the note. Try again.';
+  } finally {
+    library.inert = false;
+  }
+};
+
+libraryField('deleteTemplate').onclick = async () => {
+  if (!confirm('Delete this library note from all dates?')) return;
+  try {
+    await deleteDoc(doc(libraryRef, editingTemplate));
+    showLibraryList();
+  } catch {
+    libraryField('libraryError').textContent = 'Could not delete the note.';
+  }
+};
+
+function renderOccurrences() {
+  if (!visibleMonth || !visibleMonth.days[0]?.day.isConnected) return;
+  const { year, month, days, notes, ref } = visibleMonth;
+  days.forEach(({ day, number }) => {
+    day.querySelectorAll('.libraryOccurrence').forEach(element => element.remove());
+    const date = new Date(year, month, number);
+    for (const [id, versions] of templates) {
+      const note = scheduledNote(versions, date);
+      const field = 'occurrence_' + id + '_' + number;
+      const state = notes[field];
+      if (!note || state?.skipped) continue;
+      const row = document.createElement('div');
+      row.className = 'libraryOccurrence day-note-editor';
+      renderStoredDayNote(row, note);
+      const ticks = [...row.querySelectorAll('.day-note-tick')];
+      const checked = state?.note === note ? [...state.checked] : [];
+      const save = async skipped => {
+        const value = { note, checked, skipped };
+        notes[field] = value;
+        renderOccurrences();
+        try {
+          await setDoc(ref, { [field]: value }, { merge: true });
+        } catch {
+          if (notes[field] === value) notes[field] = state;
+          renderOccurrences();
+          alert('Could not save this occurrence. Try again.');
+        }
+      };
+      ticks.forEach((tick, position) => {
+        const active = checked.includes(position);
+        tick.classList.toggle('checked', active);
+        tick.textContent = active ? '✔' : '☐';
+        tick.setAttribute('aria-checked', String(active));
+        tick.tabIndex = 0;
+        tick.onclick = () => {
+          if (active) checked.splice(checked.indexOf(position), 1);
+          else checked.push(position);
+          void save(false);
+        };
+        tick.onkeydown = event => {
+          if (event.key === ' ' || event.key === 'Enter') {
+            event.preventDefault();
+            tick.click();
+          }
+        };
+      });
+      const skip = libraryButton('×', () => {
+        if (confirm('Skip this note on ' + date.toLocaleDateString() + '?')) void save(true);
+      });
+      skip.title = 'Skip this date';
+      skip.setAttribute('aria-label', skip.title);
+      row.prepend(skip);
+      day.append(row);
+    }
+  });
+}
+
+onSnapshot(libraryRef, snapshot => {
+  templates.clear();
+  snapshot.forEach(item => templates.set(item.id, item.data().versions));
+  document.getElementById('openLibrary').disabled = false;
+  if (libraryForm.hidden && library.open) showLibraryList();
+  renderOccurrences();
+}, () => {
+  document.getElementById('openLibrary').disabled = true;
+  alert('Could not load the Note Library. Reload to retry.');
+});
 
 function sanitiseDayNoteHtml(html) {
   const template = document.createElement('template');
