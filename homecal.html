@@ -1704,6 +1704,12 @@ html.theme-homecal #library #libraryBody {
 #library [data-format] { min-width: 28px; }
 #library footer:has([data-format], input[type=date]) { margin: 6px 0; gap: 4px; }
 #library footer:has(input[type=date]) label { font-size: 12px; }
+#librarySchedule summary {
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: #f2e5eb;
+}
 #libraryDates:empty { display: none; }
 #libraryList:not(:empty) {
   margin-top: 20px;
@@ -1866,20 +1872,23 @@ html.theme-homecal #calendar .day, html.theme-homecal #todoList .todo-item {
     <footer>
       <button type="button" data-format="bold"><b>B</b></button>
       <button type="button" data-format="underline"><u>U</u></button>
-      <button type="button" data-format="insertText" aria-label="Insert checkbox" title="Insert checkbox">☐</button>
+      <button type="button" data-format="insertText" aria-label="Insert checkbox" title="Insert checkbox">☐ Checkbox</button>
     </footer>
-    <fieldset id="libraryDays"><legend>Repeat on</legend></fieldset>
-    <fieldset id="libraryWeeks"><legend>Week of each weekday · leave blank for every week</legend></fieldset>
-    <footer>
-      <label>From <input type="date" id="libraryStart"></label>
-      <label>Until <input type="date" id="libraryEnd"></label>
-    </footer>
-    <footer>
-      <label>Individual dates <input type="date" id="libraryDate"></label>
-      <button type="button" id="addLibraryDate" aria-label="Add date" title="Add date">＋</button>
-    </footer>
-    <div id="libraryDates"></div>
-    <output id="libraryPreview"></output>
+    <details id="librarySchedule">
+      <summary>Repeat on &amp; dates</summary>
+      <fieldset id="libraryDays"><legend>Weekdays</legend></fieldset>
+      <fieldset id="libraryWeeks"><legend>Week of each weekday · leave blank for every week</legend></fieldset>
+      <footer>
+        <label>From <input type="date" id="libraryStart"></label>
+        <label>Until <input type="date" id="libraryEnd"></label>
+      </footer>
+      <footer>
+        <label>Individual dates <input type="date" id="libraryDate"></label>
+        <button type="button" id="addLibraryDate" aria-label="Add date" title="Add date">Add date</button>
+      </footer>
+      <div id="libraryDates"></div>
+      <output id="libraryPreview"></output>
+    </details>
     <footer>
       <button id="saveTemplate">Save note</button>
       <button type="button" id="backToLibrary">New note</button>
@@ -2262,6 +2271,7 @@ function editTemplate(id, copy = '') {
   libraryField('libraryError').textContent = '';
   libraryField('deleteTemplate').hidden = !id;
   libraryForm.reset();
+  libraryField('librarySchedule').open = false;
   libraryField('libraryDate').value = '';
   renderStoredDayNote(libraryBody, saved?.note ?? copy);
   libraryField('libraryStart').value = saved?.start || '';
@@ -2344,6 +2354,7 @@ libraryForm.onsubmit = async event => {
     return;
   }
   if (schedule.end && schedule.start > schedule.end) {
+    libraryField('librarySchedule').open = true;
     error.textContent = 'Choose an end date on or after the start date.';
     return;
   }
